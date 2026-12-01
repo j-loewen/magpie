@@ -127,3 +127,7 @@ npm install && npm run dev    # API on :3000, web app on :5173
 ```
 
 See [Development](docs/development.md).
+
+## License
+
+Magpie is free software under the [GNU Affero General Public License v3.0](LICENSE.txt) or later. You may use, change and share it. If you run a changed version for others, for example as a website, you have to offer them its source code too.
