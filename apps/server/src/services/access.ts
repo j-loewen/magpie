@@ -49,6 +49,12 @@ export const SHARED_TREE_SQL = `shared_tree(id) AS (
     SELECT folder_id FROM folder_shares WHERE user_id = @viewerId
     UNION SELECT f.id FROM folders f JOIN shared_tree s ON f.parent_id = s.id
   )`;
+/** SQL condition on `notes n`: the viewer can see it (own or shared, not hidden, not in the trash). Needs both CTEs above. */
+export const VISIBLE_NOTE_SQL = `n.deleted_at IS NULL
+          AND (n.owner_id = @viewerId
+               OR n.folder_id IN (SELECT id FROM shared_tree)
+               OR n.id IN (SELECT note_id FROM note_shares WHERE user_id = @viewerId))
+          AND (n.folder_id IS NULL OR n.folder_id NOT IN (SELECT id FROM hidden))`;
 export const viewerParams = (viewer: Viewer) => ({ viewerId: viewer.id, unlocked: viewer.unlocked ? 1 : 0 });
 
 /** Permission on a folder: owner, or the share on the nearest folder at or above it. */
@@ -79,6 +85,12 @@ export function notePermission(db: Db, viewer: Viewer, note: Pick<NoteRow, 'id' 
   if (!note.folderId) return null;
   const folder = db.select({ id: folders.id, ownerId: folders.ownerId }).from(folders).where(eq(folders.id, note.folderId)).get();
   return folder ? folderPermission(db, viewer, folder) : null;
+}
+
+/** The note's folder, or null if only the note was shared: the owner's folders must not be revealed. */
+export function visibleFolderId(db: Db, viewer: Viewer, note: Pick<NoteRow, 'ownerId' | 'folderId'>): string | null {
+  if (note.folderId === null || note.ownerId === viewer.id) return note.folderId;
+  return folderPermission(db, viewer, { id: note.folderId, ownerId: note.ownerId }) ? note.folderId : null;
 }
 
 function check(permission: Permission | null, access: Access, what: 'folder' | 'note') {

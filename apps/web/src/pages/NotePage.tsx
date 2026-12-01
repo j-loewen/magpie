@@ -103,6 +103,7 @@ export function NoteView({
       pinned: false,
       icon: null,
       color: null,
+      refreshHours: null,
       permission: folder && folder.permission !== 'owner' ? folder.permission : 'owner',
       shareCount: 0,
       ownerName: folder?.ownerName ?? me?.displayName ?? '',
@@ -454,6 +455,14 @@ function NoteEditor({
               noteId={note.id}
               meta={note.meta}
               refreshMeta={() => refreshMeta.mutate(note.id, { onError: notifyError })}
+              autoRefresh={
+                draft.isNew
+                  ? undefined
+                  : {
+                      hours: note.refreshHours,
+                      onChange: readOnly ? undefined : (refreshHours) => patch.mutate({ id: note.id, refreshHours }, { onError: notifyError }),
+                    }
+              }
               value={draft.content}
               onChange={(content: unknown) => draft.edit({ content })}
               readOnly={!isEditing}

@@ -71,6 +71,7 @@ export function useNoteDraft(note: NoteDto, { onCreated }: { onCreated?: (note: 
       qc.setQueryData(keys.note(note.id), saved);
       void qc.invalidateQueries({ queryKey: ['notes'] });
       void qc.invalidateQueries({ queryKey: ['search'] });
+      void qc.invalidateQueries({ queryKey: keys.scheduler });
       if (creating) {
         void qc.invalidateQueries({ queryKey: ['folders'] });
         setIsNew(false);

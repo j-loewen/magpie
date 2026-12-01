@@ -1,3 +1,5 @@
+import type { RefreshHours } from '@notes/shared';
+
 export interface NoteEditorProps<C> {
   noteId: string;
   value: C;
@@ -14,6 +16,12 @@ export interface NoteEditorProps<C> {
   meta?: unknown;
   /** Ask the server to fetch its data again (link previews). */
   refreshMeta?: () => void;
+  /**
+   * How often the server does that by itself (link previews; null = never). Missing until the note
+   * is saved. Not part of the content, so it can be changed in view mode too; `onChange` is
+   * missing for people who can only view the note.
+   */
+  autoRefresh?: { hours: RefreshHours | null; onChange?: (hours: RefreshHours | null) => void };
 }
 
 /** What a folder card knows about a note (no content, just the summary). */

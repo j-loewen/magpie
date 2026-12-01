@@ -31,7 +31,7 @@ export const ERROR_CODES = [
   // Link previews
   'link_invalid', 'link_protocol', 'link_private_network', 'link_site_not_found', 'link_too_many_redirects',
   'link_bad_compression', 'link_timeout', 'link_refused', 'link_closed', 'link_certificate', 'link_failed',
-  'link_failed_reason', 'link_http_status', 'link_robot_check', 'link_robot_check_solver', 'solver_too_much_data',
+  'link_failed_reason', 'link_http_status', 'link_robot_check', 'link_robot_check_solver', 'link_details_missing', 'solver_too_much_data',
   'solver_timeout', 'solver_unreachable', 'solver_bad_answer', 'solver_no_page', 'solver_error',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

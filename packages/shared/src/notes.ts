@@ -127,6 +127,11 @@ export const noteColorSchema = z
   .regex(/^#[0-9a-fA-F]{6}$/, 'Colour must be #rrggbb')
   .transform((c) => c.toLowerCase());
 
+/** Choices for how often a link note's preview is refreshed automatically, in hours. Never is null. */
+export const REFRESH_HOURS = [1, 3, 6, 12, 24, 168] as const;
+export type RefreshHours = (typeof REFRESH_HOURS)[number];
+export const refreshHoursSchema = z.literal(REFRESH_HOURS);
+
 /** Metadata changes that do not conflict with content edits. */
 export const patchNoteSchema = z.object({
   folderId: id.nullable().optional(),
@@ -135,6 +140,8 @@ export const patchNoteSchema = z.object({
   icon: noteIconSchema.nullable().optional(),
   /** null = back to the default colour. */
   color: noteColorSchema.nullable().optional(),
+  /** Link notes only; null = never. */
+  refreshHours: refreshHoursSchema.nullable().optional(),
 });
 export type PatchNoteInput = z.input<typeof patchNoteSchema>;
 
@@ -168,6 +175,8 @@ export interface NoteDto extends Omit<NoteSummaryDto, 'excerpt'> {
   typeVersion: number;
   content: unknown;
   version: number;
+  /** Link notes: hours between automatic refreshes of the preview; null = never. */
+  refreshHours: RefreshHours | null;
   /**
    * Set when this server version cannot edit the note: its type is unknown (removed plugin) or
    * newer than this version of the app. The note is shown read-only and never overwritten.

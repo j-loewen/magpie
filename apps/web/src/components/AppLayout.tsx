@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Navigate, Outlet, Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { ActionIcon, AppShell, Avatar, Burger, Button, Center, Divider, Group, Kbd, Loader, Menu, NavLink, ScrollArea, Stack, Text, TextInput, Title, Tooltip, UnstyledButton } from '@mantine/core';
 import { useDisclosure, useHotkeys, useOs } from '@mantine/hooks';
-import { IconBrandGithub, IconChevronDown, IconCloudOff, IconLogout, IconSearch, IconSettings, IconTrash, IconUsers, IconUsersGroup } from '@tabler/icons-react';
+import { IconBrandGithub, IconCalendarClock, IconChevronDown, IconCloudOff, IconLogout, IconSearch, IconSettings, IconTrash, IconUsers, IconUsersGroup } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { useLogout, useMe } from '../auth';
+import { useScheduler } from '../data';
 import { useLiveUpdates, type LiveStatus } from '../live';
 import { ActionsProvider } from './Actions';
 import { PrivacyButton, PrivacyProvider } from './Privacy';
@@ -147,6 +148,7 @@ export function AppLayout() {
             onClick={close}
             active={pathname === '/shared'}
           />
+          <SchedulerLink active={pathname === '/scheduler'} onClick={close} />
           <NavLink
             label={t('nav.trash')}
             leftSection={<IconTrash size={18} />}
@@ -173,6 +175,23 @@ export function AppLayout() {
     <NoteDialog />
     </ActionsProvider>
     </PrivacyProvider>
+  );
+}
+
+/** Only there while something is scheduled. */
+function SchedulerLink({ active, onClick }: { active: boolean; onClick: () => void }) {
+  const { t } = useTranslation();
+  const scheduler = useScheduler();
+  if (!scheduler.data?.length) return null;
+  return (
+    <NavLink
+      label={t('nav.scheduler')}
+      leftSection={<IconCalendarClock size={18} />}
+      component={Link}
+      to="/scheduler"
+      onClick={onClick}
+      active={active}
+    />
   );
 }
 

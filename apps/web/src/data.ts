@@ -11,6 +11,7 @@ import type {
   NoteSort,
   NoteSummaryDto,
   PatchNoteInput,
+  ScheduledLinkDto,
   SearchResultDto,
   ShareDto,
   SharedItemDto,
@@ -35,11 +36,12 @@ export const keys = {
   note: (id: string) => ['note', id] as const,
   trash: ['trash'] as const,
   search: (q: string) => ['search', q] as const,
+  scheduler: ['scheduler'] as const,
 };
 
-/** Folder/note lists, counts, trash and search all depend on the tree; refresh them together. */
+/** Folder/note lists, counts, trash, search and the scheduler all depend on the tree; refresh them together. */
 export function invalidateTree(qc: QueryClient) {
-  for (const key of [['folders'], ['notes'], ['trash'], ['search'], ['shared']]) void qc.invalidateQueries({ queryKey: key });
+  for (const key of [['folders'], ['notes'], ['trash'], ['search'], ['shared'], keys.scheduler]) void qc.invalidateQueries({ queryKey: key });
 }
 
 // ---- Folders --------------------------------------------------------------------
@@ -162,7 +164,17 @@ export function useRefreshMeta() {
     onSuccess: (meta, id) => {
       qc.setQueryData<NoteDto>(keys.note(id), (old) => (old ? { ...old, meta } : old));
       void qc.invalidateQueries({ queryKey: ['notes'] });
+      void qc.invalidateQueries({ queryKey: keys.scheduler });
     },
+  });
+}
+
+/** Links that are refreshed automatically. `watch`: also refetch every minute, as the times shown pass. */
+export function useScheduler({ watch = false } = {}) {
+  return useQuery({
+    queryKey: keys.scheduler,
+    queryFn: () => api<ScheduledLinkDto[]>('/api/scheduler'),
+    refetchInterval: (q) => (q.state.data?.some((l) => isPending(l.meta)) ? POLL_MS : watch && 60_000),
   });
 }
 
@@ -181,14 +193,14 @@ export function usePatchNote() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, ...input }: PatchNoteInput & { id: string }) => api<NoteDto>(`/api/notes/${id}`, 'PATCH', input),
-    // Pin, icon and colour show at once; the server's answer (or a refetch on error) settles them.
+    // Pin, icon, colour and automatic refresh show at once; the server's answer (or a refetch on error) settles them.
     onMutate: ({ id, folderId: _folderId, ...shown }) => {
       qc.setQueryData<NoteDto>(keys.note(id), (old) => (old ? { ...old, ...shown } : old));
     },
     onSuccess: (note) => {
       // Only metadata changed: keep any open editor's content, update the metadata.
-      const { folderId, pinned, icon, color } = note;
-      qc.setQueryData<NoteDto>(keys.note(note.id), (old) => (old ? { ...old, folderId, pinned, icon, color } : note));
+      const { folderId, pinned, icon, color, refreshHours } = note;
+      qc.setQueryData<NoteDto>(keys.note(note.id), (old) => (old ? { ...old, folderId, pinned, icon, color, refreshHours } : note));
       invalidateTree(qc);
     },
     onError: (_err, { id }) => void qc.invalidateQueries({ queryKey: keys.note(id) }),

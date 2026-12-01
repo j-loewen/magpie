@@ -22,7 +22,7 @@ import { useTranslation } from 'react-i18next';
 import type { PrivacyStatusDto, SecretKind, SetSecretInput } from '@notes/shared';
 import { api, errorMessage } from '../api';
 import { useMe } from '../auth';
-import { useFolderIndex } from '../data';
+import { keys, useFolderIndex } from '../data';
 import i18n from '../i18n';
 import { useNoteDialog, useNoteSearch } from '../lib/note-dialog';
 import { notifyError } from '../lib/notify';
@@ -91,7 +91,7 @@ export function PrivacyProvider({ children }: { children: ReactNode }) {
 
   /** Anything that depends on what is visible must be fetched again. */
   const refreshAll = useCallback(() => {
-    for (const key of [['folders'], ['notes'], ['note'], ['trash'], ['search']]) void qc.invalidateQueries({ queryKey: key });
+    for (const key of [['folders'], ['notes'], ['note'], ['trash'], ['search'], keys.scheduler]) void qc.invalidateQueries({ queryKey: key });
   }, [qc]);
 
   const applyStatus = useCallback(

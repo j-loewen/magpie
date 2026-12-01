@@ -15,7 +15,7 @@ export type { ChecklistContent, ChecklistItem } from './checklist';
 export type { MindmapContent, MindNode } from './mindmap';
 export { parseHttpUrl } from './link';
 export { cleanUrl } from './link/clean-url';
-export { articleFacts, bookFacts, durationMinutes, encyclopediaFacts, formatArticleFacts, formatBookFacts, formatEncyclopediaFacts, formatFacts, formatMediaFacts, formatMinutes, formatMusicFacts, formatPodcastFacts, formatQuestionFacts, formatRecipeFacts, formatSoftwareFacts, formatVideoFacts, mediaFacts, musicFacts, pageFactsText, podcastFacts, productFacts, questionFacts, recipeFacts, softwareFacts, videoFacts, type ArticleFacts, type BookFacts, type EncyclopediaFacts, type MediaFacts, type MusicFacts, type PodcastFacts, type ProductFacts, type QuestionFacts, type RecipeFacts, type SoftwareFacts, type VideoFacts } from './link/product';
+export { articleFacts, bookFacts, durationMinutes, encyclopediaFacts, formatArticleFacts, formatBookFacts, formatEncyclopediaFacts, formatFacts, formatMediaFacts, formatMinutes, formatMusicFacts, formatPodcastFacts, formatQuestionFacts, formatRecipeFacts, formatSoftwareFacts, formatVideoFacts, lostDetails, mediaFacts, musicFacts, pageFactsText, podcastFacts, productFacts, questionFacts, recipeFacts, softwareFacts, videoFacts, type ArticleFacts, type BookFacts, type EncyclopediaFacts, type MediaFacts, type MusicFacts, type PodcastFacts, type ProductFacts, type QuestionFacts, type RecipeFacts, type SoftwareFacts, type VideoFacts } from './link/product';
 
 /** All note types, in the order they are offered in "New note" menus. */
 export const noteTypeList: NoteTypeDef<any>[] = [markdownType, linkType, checklistType, mindmapType, textType, codeType];

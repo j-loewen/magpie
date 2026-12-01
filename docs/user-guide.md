@@ -6,6 +6,7 @@
 - [Opening, reading and editing notes](#opening-reading-and-editing-notes)
 - [Link previews](#link-previews)
 - [Search](#search)
+- [Scheduler](#scheduler)
 - [Trash](#trash)
 - [Private folders](#private-folders)
 - [Sharing](#sharing)
@@ -81,13 +82,44 @@ For link notes, the server fetches the page's title, description, site name, pre
   - **Stack Overflow and Stack Exchange:** votes, answers (✓ when one was accepted), views, date
   - **Reddit posts:** title, author and subreddit
 - Captcha and "robot check" pages are recognised as blocked instead of being shown as the page.
-- **Refresh preview** in the note fetches everything again. If that fails, the preview you had stays, with a note saying why it could not be updated.
+- **Refresh preview** in the note fetches everything again. **Updated** shows when the information was fetched.
+
+### Automatic refresh
+
+A link can refresh its preview by itself, for example to keep the price of a product or the rating of a movie up to date. Open the note and choose how often under **Refresh automatically**: every hour, every 3, 6 or 12 hours, every day or every week. The default is always **Never**, also for imported bookmarks and links shared to Magpie from other apps.
+
+- This happens on the server, also when Magpie isn't open anywhere. Open pages show the new information right away.
+- A refresh doesn't change when the note was last edited.
+- The setting belongs to the note: everyone it is shared with sees the same one, and people who can edit the note can change it.
+- Choose an interval no shorter than you need. Some sites block servers that visit too often.
+
+### When a refresh doesn't work
+
+If a refresh fails, or the page loads but is missing something it had before, **the whole preview you had stays**. The note says why it could not be updated. This applies to automatic refreshes and to **Refresh preview**. A page counts as missing something when one of these was there before and is gone:
+
+- the title
+- both the description and the image
+- what the page is about (for example the product, when a shop sends you to its home page instead)
+- the price or the rating
+
+So a product that is sold out and no longer shows a price keeps its last known price; **Updated** shows how old it is. If a page has changed for good and you want to start over, change the note's web address, wait until it is saved, and change it back.
+
+### Sites that block previews
 
 Some sites block automated requests. Your admin can route those through FlareSolverr (see [Configuration](configuration.md#link-previews)), but some shops (Walmart and Best Buy, for example) block that too. When a site blocks the preview, the link still gets a partial one: a name taken from the web address (shops usually put the product name in it), the site's name and, if available, its icon. A note in the preview says that the page information may be incomplete.
 
 ## Search
 
 Ctrl+K jumps to the search box in the sidebar. Search covers note titles and content (including the fetched text of link pages) and matches the beginnings of words, so `pho` finds "photo".
+
+## Scheduler
+
+The **Scheduler** lists all links that are refreshed automatically, yours and those shared with you. It is in the sidebar while there is at least one. For each link it shows:
+
+- how often it is refreshed, and when the next refresh is due
+- when the last attempt was, and whether it was successful. If it failed, it says why and from when the information still shown is.
+
+**Refresh now** fetches a link right away. **Turn off** sets it back to **Never** and removes it from the list; to turn it on again, choose an interval in the note. Both need edit access.
 
 ## Trash
 
@@ -97,7 +129,7 @@ Deleted folders and notes go to the **Trash** (bottom of the sidebar). From ther
 
 Mark a folder **private** in its menu and it disappears, with everything inside it, until you unlock private folders with your PIN or password. This PIN is separate from your login; set it up under **Settings → Private folders**.
 
-- Hiding is done by the server: private items don't show up in the sidebar, in search, in the trash, or through direct links.
+- Hiding is done by the server: private items don't show up in the sidebar, in search, in the Scheduler, in the trash, or through direct links. Links in private folders are still refreshed automatically while they are locked.
 - Unlocking applies to the current browser only and lasts the number of minutes you choose in Settings. A countdown in the header offers **Lock now** and **Keep unlocked**.
 - Open notes are saved before they are locked away.
 - Wrong PINs are rate-limited, with an increasing lockout.
@@ -123,7 +155,7 @@ Single notes can be downloaded from their menu. Private folders are only include
 
 **Import** (Settings, a folder's menu, or drop files onto a folder) understands:
 
-- an export of this app
+- an export of this app. Links keep how often they are refreshed automatically, and those that have an interval are fetched even if you turn off page previews for the import.
 - **browser bookmarks**: the HTML file Chrome, Firefox, Edge and Safari export. Folders are kept, bookmarks become link notes.
 - Markdown (`.md`), text (`.txt`) and code files, or a zip of them (e.g. from another notes app)
 - mind maps from OPML and FreeMind (`.opml`, `.mm`)
