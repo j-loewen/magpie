@@ -273,7 +273,10 @@ export function FolderPage({ folderId }: { folderId: string | null }) {
     );
   }
 
-  // Subfolders are listed in the sidebar only, so "empty" is about notes.
+  // Folders show their subfolders above the notes; Home's folders are listed in the sidebar only.
+  const subfolders = folderId ? index.children(folderId) : [];
+  // Not known to be empty before the subfolders are loaded too.
+  const loading = notes.isPending || (folderId !== null && index.isPending);
   const empty = notes.data?.length === 0;
 
   return (
@@ -355,9 +358,9 @@ export function FolderPage({ folderId }: { folderId: string | null }) {
       </div>
 
       {/* Count, sort, card size and layout live in the status bar at the bottom, to leave the page to the notes. */}
-      {notes.data && (
+      {!loading && notes.data && (
         <StatusBar>
-          <StatusText>{t('folder.items', { count: notes.data.length })}</StatusText>
+          <StatusText>{t('folder.items', { count: subfolders.length + notes.data.length })}</StatusText>
           <Group gap={2} wrap="nowrap">
             <SortControl value={sort} onChange={changeSort} />
             {view !== 'list' && <CardSizeControl value={cardSize} onChange={(size) => setFolderView({ cardSize: size })} />}
@@ -378,11 +381,28 @@ export function FolderPage({ folderId }: { folderId: string | null }) {
         </StatusBar>
       )}
 
-      {notes.isPending ? (
+      {/* Outside the notes' list: the sort and custom order are about notes. Waits for the saved layout. */}
+      {subfolders.length > 0 &&
+        !folderView.isPending &&
+        (view === 'list' ? (
+          <Paper withBorder radius="md">
+            {subfolders.map((f, i) => (
+              <FolderRow key={f.id} folder={f} first={i === 0} />
+            ))}
+          </Paper>
+        ) : (
+          <CardGrid minWidth={CARD_WIDTHS[cardSize]!}>
+            {subfolders.map((f) => (
+              <FolderTile key={f.id} folder={f} />
+            ))}
+          </CardGrid>
+        ))}
+
+      {loading ? (
         <Center py="xl">
           <Loader />
         </Center>
-      ) : empty ? (
+      ) : empty && subfolders.length > 0 ? null : empty ? (
         <Paper withBorder radius="md" p="xl" ta="center" style={{ borderStyle: 'dashed' }}>
           <Stack align="center" gap="sm">
             <Text fw={500}>{folder ? t('folder.empty') : t('folder.emptyHome')}</Text>
@@ -446,18 +466,25 @@ export function FolderPage({ folderId }: { folderId: string | null }) {
   );
 }
 
-export function FolderTile({ folder, subtitle }: { folder: FolderDto; subtitle?: string }) {
+function FolderIcon({ folder, size }: { folder: FolderDto; size: number }) {
   const Icon = folder.isPrivate ? IconLock : folder.shareCount ? IconFolderShare : IconFolder;
   return (
+    <Icon
+      size={size}
+      stroke={1.6}
+      color={folder.isPrivate ? 'var(--mantine-color-orange-6)' : 'var(--mantine-color-yellow-6)'}
+      style={{ flexShrink: 0 }}
+    />
+  );
+}
+
+/** A folder as a card, with the number of notes in it. */
+export function FolderTile({ folder, subtitle }: { folder: FolderDto; subtitle?: string }) {
+  return (
     <PlainLink to="/f/$folderId" params={{ folderId: folder.id }}>
-      <Paper withBorder radius="md" px="sm" py="xs">
+      <Paper withBorder radius="md" px="sm" py="xs" className="note-card">
         <Group gap="xs" wrap="nowrap">
-          <Icon
-            size={20}
-            stroke={1.6}
-            color={folder.isPrivate ? 'var(--mantine-color-orange-6)' : 'var(--mantine-color-yellow-6)'}
-            style={{ flexShrink: 0 }}
-          />
+          <FolderIcon folder={folder} size={20} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <Text size="sm" fw={500} truncate>
               {folder.name}
@@ -475,6 +502,29 @@ export function FolderTile({ folder, subtitle }: { folder: FolderDto; subtitle?:
           )}
         </Group>
       </Paper>
+    </PlainLink>
+  );
+}
+
+/** List view: a folder as a row, lined up with the note rows below it. */
+function FolderRow({ folder, first }: { folder: FolderDto; first: boolean }) {
+  return (
+    <PlainLink
+      to="/f/$folderId"
+      params={{ folderId: folder.id }}
+      style={{ display: 'block', borderTop: first ? undefined : '1px solid var(--mantine-color-default-border)' }}
+    >
+      <Group gap="sm" wrap="nowrap" px="sm" py={8}>
+        <FolderIcon folder={folder} size={24} />
+        <Text size="sm" fw={500} truncate style={{ flex: 1, minWidth: 0 }}>
+          {folder.name}
+        </Text>
+        {folder.noteCount > 0 && (
+          <Text size="xs" c="dimmed">
+            {folder.noteCount}
+          </Text>
+        )}
+      </Group>
     </PlainLink>
   );
 }

@@ -20,6 +20,7 @@ Folders are in the sidebar and can be nested as deep as you like. **Home** is yo
 
 - Create, rename, move or delete a folder from its **…** menu in the sidebar.
 - Drag folders in the sidebar to move them. Drag notes onto a folder in the sidebar to move them there. On touch devices, use **Move to…** in the menu.
+- A folder shows its subfolders above its notes; click one to open it. The folders at your top level are only in the sidebar, not on the Home page.
 - The arrow in front of a folder's name takes you one level up.
 
 ## Note types
@@ -43,11 +44,11 @@ All keys are listed in [Keyboard shortcuts](keyboard-shortcuts.md).
 
 ## Folder views and sorting
 
-The bar at the bottom of the window is always there. On other pages it shows counts (items in the trash, items shared with you, search results). In a folder it shows how many items the folder has, and lets you choose how they are shown:
+The bar at the bottom of the window is always there. On other pages it shows counts (items in the trash, items shared with you, search results). In a folder it shows how many items (subfolders and notes) the folder has, and lets you choose how they are shown:
 
 - **Layout:** cards in a **grid**; **masonry** (cards as tall as their content, packed into columns: longer text, more checklist items, preview images in full); **compact** cards (icon and name); or a **list**.
 - **Card size:** smaller cards fit more per row.
-- **Sort:** last edited, date created, title, or **custom order**.
+- **Sort:** last edited, date created, title, or **custom order**. This sorts the notes; subfolders are always sorted by name.
 
 **Custom order** lets you arrange the notes by dragging them: a line shows where the note will land. New notes, and notes moved into the folder, are added at the bottom. Switch to another sort and back, and your arrangement is still there. Pinned notes stay above the others.
 
