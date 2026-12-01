@@ -28,7 +28,10 @@ export function AppLayout() {
   // Pages scroll inside the content panel, not the window: a new page starts at the top.
   // (Search changes, like opening a note dialog, keep the position.)
   const content = useRef<HTMLDivElement>(null);
-  useEffect(() => content.current?.scrollTo(0, 0), [pathname]);
+  useEffect(() => {
+    // In braces: scrollTo returns a promise in newer browsers, which React would take for a cleanup function.
+    content.current?.scrollTo(0, 0);
+  }, [pathname]);
 
   if (isPending) return <Center mih="100dvh"><Loader /></Center>;
   // Network error (offline, server down): not a reason to send the user to the sign-in page.
