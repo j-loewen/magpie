@@ -1,6 +1,6 @@
 import type { SearchResultDto } from '@notes/shared';
 import type { Db } from '../db';
-import { folderPermission, HIDDEN_FOLDERS_SQL, SHARED_TREE_SQL, viewerParams, type Viewer } from './access';
+import { HIDDEN_FOLDERS_SQL, SHARED_TREE_SQL, VISIBLE_NOTE_SQL, viewerParams, visibleFolderId, type Viewer } from './access';
 import { loadMetaFor } from './notes';
 
 /**
@@ -23,11 +23,7 @@ export function searchNotes(db: Db, viewer: Viewer, q: string, limit = 50): Sear
               n.type, n.title, n.icon, n.color, n.updated_at AS updatedAt,
               snippet(notes_fts, 2, char(1), char(2), '…', 16) AS snippet
          FROM notes_fts JOIN notes n ON n.id = notes_fts.note_id JOIN users u ON u.id = n.owner_id
-        WHERE notes_fts MATCH @match AND n.deleted_at IS NULL
-          AND (n.owner_id = @viewerId
-               OR n.folder_id IN (SELECT id FROM shared_tree)
-               OR n.id IN (SELECT note_id FROM note_shares WHERE user_id = @viewerId))
-          AND (n.folder_id IS NULL OR n.folder_id NOT IN (SELECT id FROM hidden))
+        WHERE notes_fts MATCH @match AND ${VISIBLE_NOTE_SQL}
         ORDER BY bm25(notes_fts, 0.0, 8.0, 1.0)
         LIMIT @limit`,
     )
@@ -37,16 +33,11 @@ export function searchNotes(db: Db, viewer: Viewer, q: string, limit = 50): Sear
     ownerName: string;
   })[];
   const meta = loadMetaFor(db, rows);
-  return rows.map(({ ownerId, ownerName, ...r }) => {
-    const mine = ownerId === viewer.id;
-    // Notes shared on their own: do not reveal the owner's folder.
-    const folderVisible = mine || (r.folderId !== null && folderPermission(db, viewer, { id: r.folderId, ownerId }) !== null);
-    return {
-      ...r,
-      folderId: folderVisible ? r.folderId : null,
-      ...(!mine && { ownerName }),
-      ...(meta.has(r.id) && { meta: meta.get(r.id) }),
-      updatedAt: new Date(r.updatedAt).toISOString(),
-    };
-  });
+  return rows.map(({ ownerId, ownerName, ...r }) => ({
+    ...r,
+    folderId: visibleFolderId(db, viewer, { ownerId, folderId: r.folderId }),
+    ...(ownerId !== viewer.id && { ownerName }),
+    ...(meta.has(r.id) && { meta: meta.get(r.id) }),
+    updatedAt: new Date(r.updatedAt).toISOString(),
+  }));
 }

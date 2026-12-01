@@ -11,6 +11,7 @@ import {
   Group,
   Image,
   Paper,
+  Select,
   Skeleton,
   Stack,
   Table,
@@ -21,8 +22,9 @@ import {
 } from '@mantine/core';
 import { IconAlertTriangle, IconChevronDown, IconExternalLink, IconLink, IconRefresh } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
+import { REFRESH_HOURS } from '@notes/shared';
 import type { NoteEditorProps } from '../editor-kit/types';
-import { translateError } from '../i18n';
+import { formatLocale, translateError } from '../i18n';
 import { parseHttpUrl, type LinkContent } from './index';
 import { Favicon, hostOf, linkMeta, PageFacts } from './Card';
 import { cleanUrl } from './clean-url';
@@ -39,7 +41,7 @@ export default function LinkEditor(props: NoteEditorProps<LinkContent>) {
 }
 
 /** View mode: the page to visit first, then its preview and the user's own notes. */
-function LinkView({ value, meta, refreshMeta, viewMode }: NoteEditorProps<LinkContent>) {
+function LinkView({ value, meta, refreshMeta, autoRefresh, viewMode }: NoteEditorProps<LinkContent>) {
   const { t } = useTranslation();
   const m = linkMeta(meta);
   const valid = parseHttpUrl(value.url);
@@ -60,6 +62,7 @@ function LinkView({ value, meta, refreshMeta, viewMode }: NoteEditorProps<LinkCo
       )}
       {/* Fetching the page again changes no content, so it is offered in view mode too. */}
       {valid && <Preview meta={m} url={valid.toString()} onRefresh={viewMode ? refreshMeta : undefined} />}
+      {valid && <AutoRefresh meta={m} autoRefresh={autoRefresh} />}
       {value.description.trim() && (
         <Box>
           <Text size="sm" fw={500} mb={4}>
@@ -75,7 +78,7 @@ function LinkView({ value, meta, refreshMeta, viewMode }: NoteEditorProps<LinkCo
   );
 }
 
-function LinkEdit({ value, onChange, readOnly, meta, refreshMeta }: NoteEditorProps<LinkContent>) {
+function LinkEdit({ value, onChange, readOnly, meta, refreshMeta, autoRefresh }: NoteEditorProps<LinkContent>) {
   const { t } = useTranslation();
   const m = linkMeta(meta);
   const valid = parseHttpUrl(value.url);
@@ -140,6 +143,7 @@ function LinkEdit({ value, onChange, readOnly, meta, refreshMeta }: NoteEditorPr
       </Group>
 
       {valid && <Preview meta={m} url={valid.toString()} onRefresh={readOnly ? undefined : refreshMeta} />}
+      {valid && <AutoRefresh meta={m} autoRefresh={autoRefresh} />}
 
       <Textarea
         label={t('noteTypes.link.notes')}
@@ -175,6 +179,35 @@ function OpenPageButton({ url, mt }: { url?: string; mt?: number }) {
         <IconExternalLink size={18} />
       </ActionIcon>
     </Tooltip>
+  );
+}
+
+/** How often the page information is refreshed by itself. Only text for people who cannot change it. */
+function AutoRefresh({ meta, autoRefresh }: { meta: ReturnType<typeof linkMeta>; autoRefresh: NoteEditorProps<LinkContent>['autoRefresh'] }) {
+  const { t } = useTranslation();
+  if (!autoRefresh || meta?.status === 'disabled') return null;
+  const { hours, onChange } = autoRefresh;
+  if (!onChange) {
+    return hours ? (
+      <Text size="sm" c="dimmed">
+        {t('noteTypes.link.autoRefresh')}: {t(`noteTypes.link.every.${hours}`)}
+      </Text>
+    ) : null;
+  }
+  return (
+    <Select
+      label={t('noteTypes.link.autoRefresh')}
+      description={t('noteTypes.link.autoRefreshHint')}
+      data={[
+        { value: 'never', label: t('noteTypes.link.never') },
+        ...REFRESH_HOURS.map((h) => ({ value: String(h), label: t(`noteTypes.link.every.${h}`) })),
+      ]}
+      value={hours ? String(hours) : 'never'}
+      onChange={(v) => onChange(REFRESH_HOURS.find((h) => String(h) === v) ?? null)}
+      allowDeselect={false}
+      maxDropdownHeight={300}
+      styles={{ wrapper: { maxWidth: 260 } }}
+    />
   );
 }
 
@@ -257,9 +290,17 @@ function Preview({ meta, url, onRefresh }: { meta: ReturnType<typeof linkMeta>; 
             <Group gap={6} wrap="nowrap" align="flex-start">
               <IconAlertTriangle size={14} color="var(--mantine-color-yellow-filled)" style={{ flex: '0 0 auto', marginTop: 2 }} />
               <Text size="xs" c="dimmed">
-                {t('noteTypes.link.incomplete', { error: translateError(meta.errorInfo, meta.error) })}
+                {/* Partial previews have no content type. */}
+                {t(meta.contentType ? 'noteTypes.link.notUpdated' : 'noteTypes.link.incomplete', { error: translateError(meta.errorInfo, meta.error) })}
               </Text>
             </Group>
+          )}
+          {meta.fetchedAt && (
+            <Text size="xs" c="dimmed">
+              {t('noteTypes.link.updated', {
+                date: new Date(meta.fetchedAt).toLocaleString(formatLocale(), { dateStyle: 'medium', timeStyle: 'short' }),
+              })}
+            </Text>
           )}
           <Group gap="xs" justify="space-between" wrap="nowrap" mt={2}>
             <Text size="xs" c="dimmed" truncate="end" style={{ flex: 1 }} title={shown}>

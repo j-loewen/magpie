@@ -16,7 +16,8 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const types = (o: Obj) => [o['@type']].flat().map(String);
 const num = (v: unknown) => {
-  const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.replace(',', '.')) : NaN;
+  // Not for blank text, which Number() reads as 0 (sold-out products can have the price "").
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v.replace(',', '.')) : NaN;
   return Number.isFinite(n) ? n : undefined;
 };
 
@@ -673,4 +674,31 @@ export function pageFactsText(jsonLd: unknown[] | undefined): string {
     if (text) return text;
   }
   return '';
+}
+
+// ---- Comparing two fetches ----------------------------------------------------------------------
+
+/** Types that are the same kind of page, so a site can switch between them. */
+const kindOf = (type: string) =>
+  type === 'ProductGroup' ? 'Product' : ARTICLE.test(type) ? 'Article' : MEDIA.includes(type) ? 'Movie' : type;
+
+/** What a page's data says about its subject. Uses no translated text: the server has none. */
+function detailsOf(jsonLd: unknown[] | undefined) {
+  const subjects = (jsonLd ?? []).filter(isObj).filter((o) => o['@type'] !== undefined && !types(o).every((t) => NOT_SUBJECT.has(t)));
+  return {
+    kinds: new Set(subjects.flatMap(types).filter((t) => !NOT_SUBJECT.has(t)).map(kindOf)),
+    price: productFacts(jsonLd)?.price !== undefined,
+    rating: subjects.some((o) => isObj(o.aggregateRating) && Boolean(num(o.aggregateRating.ratingValue))),
+  };
+}
+
+/**
+ * Whether a page that was fetched again lost what it is about (e.g. the product or movie), its
+ * price or its rating. That is usually a page cut down for bots, an error page or a redirect to
+ * the site's home page, so the earlier information is worth more. Also used on the server.
+ */
+export function lostDetails(before: unknown[] | undefined, after: unknown[] | undefined): boolean {
+  const old = detailsOf(before);
+  const now = detailsOf(after);
+  return (old.kinds.size > 0 && ![...old.kinds].some((k) => now.kinds.has(k))) || (old.price && !now.price) || (old.rating && !now.rating);
 }

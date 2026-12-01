@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
-import type { ErrorInfo, NoteSort, NoteView, Role, SsoProvider, UserPrefs } from '@notes/shared';
+import type { ErrorInfo, NoteSort, NoteView, RefreshHours, Role, SsoProvider, UserPrefs } from '@notes/shared';
 
 const now = sql`(cast(unixepoch('subsec') * 1000 as integer))`;
 
@@ -96,13 +96,20 @@ export const notes = sqliteTable(
     icon: text('icon'),
     /** Chosen background colour as #rrggbb; null = the type's default. */
     color: text('color'),
+    /** Link notes: hours between automatic refreshes of the preview; null = never. */
+    refreshHours: integer('refresh_hours').$type<RefreshHours>(),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(now),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(now),
     /** Who saved the current version (differs from the owner in shared folders). */
     updatedBy: text('updated_by').references(() => users.id, { onDelete: 'set null' }),
     deletedAt: integer('deleted_at', { mode: 'timestamp_ms' }),
   },
-  (t) => [index('notes_owner_folder_idx').on(t.ownerId, t.folderId), index('notes_deleted_idx').on(t.deletedAt)],
+  (t) => [
+    index('notes_owner_folder_idx').on(t.ownerId, t.folderId),
+    index('notes_deleted_idx').on(t.deletedAt),
+    // Only scheduled notes: they are looked up every minute, without reading all other notes.
+    index('notes_refresh_idx').on(t.refreshHours).where(sql`${t.refreshHours} is not null`),
+  ],
 );
 
 /** A folder (with everything inside it) shared with another user. */
@@ -176,7 +183,10 @@ export const linkMeta = sqliteTable('link_meta', {
   error: text('error'),
   /** The error for translating. Null for errors stored before it was added. */
   errorInfo: text('error_info', { mode: 'json' }).$type<ErrorInfo>(),
+  /** When the information shown was fetched (kept when a later refresh fails). */
   fetchedAt: integer('fetched_at', { mode: 'timestamp_ms' }),
+  /** When the last attempt ended, successful or not (see `error`). Null for rows stored before it was added. */
+  checkedAt: integer('checked_at', { mode: 'timestamp_ms' }),
 });
 
 /** A user's private-folder PIN/password (separate from the login password). */

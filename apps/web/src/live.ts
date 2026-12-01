@@ -26,7 +26,7 @@ function handle(qc: QueryClient, event: LiveEvent) {
       const cached = qc.getQueryData<{ version: number }>(keys.note(event.id));
       // Newer content, or the same version with new server data (e.g. a finished link preview).
       if (!cached || cached.version <= event.version) void qc.invalidateQueries({ queryKey: keys.note(event.id) });
-      for (const key of [['notes'], ['search'], ['shared']]) void qc.invalidateQueries({ queryKey: key });
+      for (const key of [['notes'], ['search'], ['shared'], keys.scheduler]) void qc.invalidateQueries({ queryKey: key });
       break;
     }
     case 'me':

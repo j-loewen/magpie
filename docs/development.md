@@ -37,7 +37,7 @@ Key places on the server:
 
 | Path | What |
 |---|---|
-| `apps/server/src/app.ts` | Builds the Fastify app: routes, security headers, hourly housekeeping |
+| `apps/server/src/app.ts` | Builds the Fastify app: routes, security headers, timers (hourly housekeeping; a check every minute for link previews to refresh) |
 | `apps/server/src/config.ts` | All environment variables |
 | `apps/server/src/db/` | Schema and database opening (encryption) |
 | `apps/server/src/routes/` | HTTP endpoints, one file per area |

@@ -31,6 +31,7 @@ export function toNoteDto(db: Db, viewer: Viewer, row: NoteRow, permission?: Per
     icon: row.icon,
     color: row.color,
     version: row.version,
+    refreshHours: row.refreshHours,
     permission: perm,
     shareCount: perm === 'owner' ? db.select({ n: sql<number>`count(*)` }).from(noteShares).where(eq(noteShares.noteId, row.id)).get()!.n : 0,
     ownerName: displayName(db, row.ownerId) ?? '',
@@ -246,7 +247,7 @@ export function saveNote(db: Db, viewer: Viewer, id: string, input: SaveNoteInpu
   return toNoteDto(db, viewer, updated, row.permission);
 }
 
-/** Move / pin / icon and colour. Does not touch the content version, so it never conflicts with an open editor. */
+/** Move / pin / icon and colour / automatic refresh. Does not touch the content version, so it never conflicts with an open editor. */
 export function patchNote(db: Db, viewer: Viewer, id: string, input: PatchNoteInput): NoteDto {
   const note = getNoteFor(db, viewer, id, 'write');
   const patch: Partial<typeof notes.$inferInsert> = {};
@@ -262,6 +263,10 @@ export function patchNote(db: Db, viewer: Viewer, id: string, input: PatchNoteIn
   if (input.pinned !== undefined) patch.pinned = input.pinned;
   if (input.icon !== undefined) patch.icon = input.icon;
   if (input.color !== undefined) patch.color = input.color;
+  if (input.refreshHours !== undefined) {
+    if (note.type !== 'link') throw badRequest('Only link notes can be refreshed automatically');
+    patch.refreshHours = input.refreshHours;
+  }
   if (Object.keys(patch).length === 0) return toNoteDto(db, viewer, note, note.permission);
   const row = db.update(notes).set(patch).where(eq(notes.id, id)).returning().get()!;
   return toNoteDto(db, viewer, row);

@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { z } from 'zod';
-import { noteColorSchema, noteIconSchema, type ErrorCode, type ErrorInfo, type ImportResultDto } from '@notes/shared';
+import { noteColorSchema, noteIconSchema, refreshHoursSchema, type ErrorCode, type ErrorInfo, type ImportResultDto, type RefreshHours } from '@notes/shared';
 import {
   cleanText,
   getNoteType,
@@ -126,6 +126,7 @@ export function exportArchive(db: Db, viewer: Viewer, folderId: string | null): 
       pinned: n.pinned,
       icon: n.icon,
       color: n.color,
+      ...(n.refreshHours !== null && { refreshHours: n.refreshHours }),
       createdAt: n.createdAt.toISOString(),
       updatedAt: n.updatedAt.toISOString(),
       file: path,
@@ -180,6 +181,8 @@ const manifestSchema = z.object({
         // Invalid values (e.g. from a hand-edited export) fall back to the default look.
         icon: noteIconSchema.nullable().optional().catch(null),
         color: noteColorSchema.nullable().optional().catch(null),
+        // Missing in older exports, and for links that are not refreshed automatically.
+        refreshHours: refreshHoursSchema.nullable().optional().catch(null),
         createdAt: z.string().optional(),
         updatedAt: z.string().optional(),
         file: z.string().optional(),
@@ -237,6 +240,7 @@ class Importer {
       pinned?: boolean;
       icon?: string | null;
       color?: string | null;
+      refreshHours?: RefreshHours | null;
       createdAt?: Date;
       updatedAt?: Date;
     },
@@ -273,6 +277,7 @@ class Importer {
         pinned: input.pinned ?? false,
         icon: input.icon ?? null,
         color: input.color ?? null,
+        refreshHours: input.type === 'link' ? (input.refreshHours ?? null) : null,
         createdAt: input.createdAt ?? updatedAt,
         updatedAt,
         updatedBy: this.viewer.id,
@@ -332,6 +337,7 @@ class Importer {
         pinned: n.pinned,
         icon: n.icon,
         color: n.color,
+        refreshHours: n.refreshHours,
         createdAt: parseDate(n.createdAt),
         updatedAt: parseDate(n.updatedAt),
       });

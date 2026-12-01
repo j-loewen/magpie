@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { badRequest, notFound, parse } from '../lib/errors';
 import { requireViewer } from '../plugins/auth';
 import { getNoteFor } from '../services/access';
+import { listScheduledLinks } from '../services/scheduler';
 
 type IdParams = { Params: { id: string } };
 const titleBody = z.object({ url: z.string().min(1).max(2048) });
@@ -24,6 +25,12 @@ export async function linkRoutes(
     if (!url) throw badRequest('The note has no valid http(s) link', 'link_invalid');
     previews.forget(url.toString());
     return previews.refresh(note.id, url.toString()) ?? { status: 'disabled', url: url.toString() };
+  });
+
+  /** Links that are refreshed automatically, for the Scheduler. How often is set with PATCH /api/notes/:id. */
+  app.get('/api/scheduler', async (req) => {
+    const viewer = requireViewer(req);
+    return previews.enabled ? listScheduledLinks(db, viewer) : [];
   });
 
   /** Title of a page, to name a link note before it is created. `title` is missing if unavailable. */

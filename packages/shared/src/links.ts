@@ -1,4 +1,6 @@
 import type { ErrorInfo } from './errors';
+import type { NoteAppearance, RefreshHours } from './notes';
+import type { Permission } from './sharing';
 
 /** Page information fetched by the server for a link note (NoteDto.meta for type "link"). */
 export interface LinkMetaDto {
@@ -27,5 +29,25 @@ export interface LinkMetaDto {
   /** In English; `errorInfo` has the same for translating (missing for errors stored by older versions). */
   error?: string;
   errorInfo?: ErrorInfo;
+  /** When the information shown was fetched (a failed refresh does not change it). */
   fetchedAt?: string;
+}
+
+/** A link note that is refreshed automatically, for the Scheduler. */
+export interface ScheduledLinkDto extends NoteAppearance {
+  id: string;
+  type: string;
+  /** Null for Home, and for notes whose folder I cannot see. */
+  folderId: string | null;
+  title: string;
+  /** Owner's name, for notes shared with me. */
+  ownerName?: string;
+  permission: Permission;
+  refreshHours: RefreshHours;
+  /** When the last attempt ended; `meta` says how it went. Missing if there was none. */
+  lastAttemptAt?: string;
+  /** When the next one is due; in the past if it is waiting its turn. Missing if there was no attempt yet (due now). */
+  nextAttemptAt?: string;
+  /** Missing if the page was never fetched. Without the larger parts of the preview. */
+  meta?: Omit<LinkMetaDto, 'jsonLd' | 'description'>;
 }

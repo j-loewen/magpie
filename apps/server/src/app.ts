@@ -145,7 +145,15 @@ export async function buildApp(config: AppConfig, db: Db) {
   housekeeping();
   const cleanup = setInterval(housekeeping, 60 * 60 * 1000);
   cleanup.unref();
-  app.addHook('onClose', async () => clearInterval(cleanup));
+  // Automatic refreshes of link previews (see LinkPreviews.refreshDue).
+  const refresh = setInterval(() => {
+    previews.refreshDue().catch((err: unknown) => app.log.error({ err }, 'refreshing link previews failed'));
+  }, 60 * 1000);
+  refresh.unref();
+  app.addHook('onClose', async () => {
+    clearInterval(cleanup);
+    clearInterval(refresh);
+  });
 
   return app;
 }

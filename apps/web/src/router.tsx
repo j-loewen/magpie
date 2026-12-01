@@ -4,6 +4,7 @@ import { LoginPage, RegisterPage } from './pages/AuthPages';
 import { FolderPage } from './pages/FolderPage';
 import { NoteRedirect } from './components/NoteDialog';
 import { sharedSearch, validateNoteSearch } from './lib/note-dialog';
+import { SchedulerPage } from './pages/SchedulerPage';
 import { SearchPage } from './pages/SearchPage';
 import { SharedPage } from './pages/SharedPage';
 import { ShareTargetPage } from './pages/ShareTargetPage';
@@ -67,6 +68,7 @@ const shareRoute = createRoute({
 });
 
 const trashRoute = createRoute({ getParentRoute: () => appRoute, path: '/trash', component: TrashPage });
+const schedulerRoute = createRoute({ getParentRoute: () => appRoute, path: '/scheduler', component: SchedulerPage });
 const sharedRoute = createRoute({ getParentRoute: () => appRoute, path: '/shared', component: SharedPage });
 
 // Rarely used pages are split into their own chunks.
@@ -84,7 +86,7 @@ const adminUsersRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   loginRoute,
   registerRoute,
-  appRoute.addChildren([homeRoute, folderRoute, noteRoute, searchRoute, shareRoute, trashRoute, sharedRoute, settingsRoute, adminUsersRoute]),
+  appRoute.addChildren([homeRoute, folderRoute, noteRoute, searchRoute, shareRoute, trashRoute, schedulerRoute, sharedRoute, settingsRoute, adminUsersRoute]),
 ]);
 
 export const router = createRouter({ routeTree, defaultPreload: 'intent' });

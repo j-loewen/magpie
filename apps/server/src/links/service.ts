@@ -1,7 +1,7 @@
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import type { ErrorInfo, LinkMetaDto } from '@notes/shared';
-import { parseHttpUrl, type LinkContent } from '@notes/note-types';
+import { lostDetails, parseHttpUrl, type LinkContent } from '@notes/note-types';
 import type { AppConfig } from '../config';
 import type { Db } from '../db';
 import { linkMeta, notes, type LinkMetaRow, type NoteRow } from '../db/schema';
@@ -33,6 +33,34 @@ const ICON_MAX = 256 * 1024;
 /** How long and how many fetched pages are kept for reuse (see fetchPageCached). */
 const RECENT_MS = 2 * 60 * 1000;
 const RECENT_MAX = 10;
+const HOUR_MS = 60 * 60 * 1000;
+
+/** Why a fetch brought nothing (new): in English, and for translating. */
+type Failure = { error: string; errorInfo: ErrorInfo };
+const FAILED: Failure = { error: 'Could not load the page', errorInfo: { code: 'link_failed' } };
+const DETAILS_MISSING: Failure = {
+  error: 'The page loaded, but information it had before is missing',
+  errorInfo: { code: 'link_details_missing' },
+};
+
+interface FetchedPage {
+  md: PageMetadata;
+  finalUrl: string;
+  contentType: string;
+  thumb: Buffer | null;
+  icon: Awaited<ReturnType<typeof makeIcon>>;
+}
+
+/** Every stored preview has a site name (at least the host), also partial ones. */
+const hasPreview = (row: LinkMetaRow) => Boolean(row.siteName);
+
+/** The page loaded, but without something the stored preview has: the preview is worth more. */
+function lostInformation(before: LinkMetaRow, { md, thumb }: FetchedPage): boolean {
+  // Without a content type, the preview is partial and its title only made from the address.
+  if (before.title && before.contentType && !md.title) return true;
+  if ((before.description || before.imageFileId) && !md.description && !md.image && !thumb) return true;
+  return lostDetails(before.jsonLd ?? undefined, md.jsonLd);
+}
 
 export const fileUrl = (id: string | null) => (id ? `/api/files/${id}` : undefined);
 
@@ -64,6 +92,7 @@ export class LinkPreviews {
   private queued = new Set<string>();
   private running = 0;
   private closed = false;
+  private refreshing = false;
   private idleWaiters: (() => void)[] = [];
   /** Called when a preview finished (successfully or not). */
   onUpdate: (noteId: string) => void = () => {};
@@ -252,6 +281,61 @@ export class LinkPreviews {
     };
   }
 
+  /** False if link previews are turned off on this server. */
+  get enabled() {
+    return this.config.linkPreviews;
+  }
+
+  /**
+   * Refreshes the links whose automatic refresh is due (called every minute). One after the other
+   * and apart from the queue, so new links and "Refresh" do not wait for them. Quietly: the
+   * preview stays as it is (not "pending") until there is a result.
+   */
+  async refreshDue(now = Date.now()): Promise<void> {
+    if (!this.enabled || this.refreshing || this.closed) return;
+    this.refreshing = true;
+    try {
+      for (const { id } of this.due(now)) {
+        if (this.closed) return;
+        // Meanwhile it may have been refreshed by hand, turned off, changed or moved to the trash.
+        const [link] = this.due(now, id);
+        const url = link && parseHttpUrl((link.content as LinkContent).url)?.toString();
+        if (!url) continue;
+        if (link.fetchedUrl !== url) {
+          // Never fetched, or the address changed while previews were turned off.
+          this.refresh(id, url);
+        } else {
+          this.forget(url);
+          await this.run(id, { background: true });
+        }
+      }
+    } finally {
+      this.refreshing = false;
+    }
+  }
+
+  /** Links whose automatic refresh is due, the most overdue first. With `noteId`: only that one, if it is. */
+  private due(now: number, noteId?: string) {
+    const dueAt = sql<number>`coalesce(${linkMeta.checkedAt}, ${linkMeta.fetchedAt}, 0) + ${notes.refreshHours} * ${HOUR_MS}`;
+    return this.db
+      .select({ id: notes.id, content: notes.content, fetchedUrl: linkMeta.url })
+      .from(notes)
+      .leftJoin(linkMeta, eq(linkMeta.noteId, notes.id))
+      .where(
+        and(
+          isNotNull(notes.refreshHours),
+          eq(notes.type, 'link'),
+          // The + keeps SQLite from using the index on deleted_at (nearly all notes) instead of notes_refresh_idx.
+          sql`+${notes.deletedAt} is null`,
+          or(isNull(linkMeta.status), ne(linkMeta.status, 'pending')),
+          lte(dueAt, now),
+          noteId ? eq(notes.id, noteId) : undefined,
+        ),
+      )
+      .orderBy(dueAt)
+      .all();
+  }
+
   /** Re-queue fetches interrupted by a restart. */
   resumePending() {
     for (const row of this.db.select().from(linkMeta).where(eq(linkMeta.status, 'pending')).all()) this.enqueue(row.noteId);
@@ -338,7 +422,7 @@ export class LinkPreviews {
       const noteId = this.queue.shift()!;
       this.queued.delete(noteId);
       this.running++;
-      void this.process(noteId)
+      void this.run(noteId)
         .catch((err) => this.log.error({ err, noteId }, 'link preview failed'))
         .finally(() => {
           this.running--;
@@ -349,11 +433,45 @@ export class LinkPreviews {
   }
 
   /**
+   * Fetches a link's page. Unexpected errors are saved like failed fetches, so the link is not
+   * left pending, or (automatic refreshes) tried again a minute later.
+   */
+  private async run(noteId: string, opts?: { background: boolean }) {
+    const url = this.row(noteId)?.url;
+    try {
+      await this.process(noteId, opts);
+    } catch (err) {
+      this.log.error({ err, noteId }, 'link preview failed');
+      const current = this.closed ? undefined : this.row(noteId);
+      if (!current || current.url !== url) return;
+      this.saveFailure(current, FAILED);
+      this.onUpdate(noteId);
+    }
+  }
+
+  /** Saves why a fetch failed. An earlier preview stays as it is (status ok with an error, see LinkMetaDto). */
+  private saveFailure(row: LinkMetaRow, failure: Failure) {
+    const now = new Date();
+    this.db
+      .update(linkMeta)
+      .set({ ...failure, checkedAt: now, ...(hasPreview(row) ? { status: 'ok' } : { status: 'error', fetchedAt: now }) })
+      .where(eq(linkMeta.noteId, row.noteId))
+      .run();
+  }
+
+  /** Stores a fetched file. One that did not change keeps its id, so browsers do not load it again. */
+  private storeFile(currentId: string | null, file: Parameters<FileStore['save']>[0]): string {
+    const current = currentId ? this.store.get(currentId) : undefined;
+    if (current && current.mime === file.mime && this.store.read(current)?.equals(file.data)) return current.id;
+    return this.store.save(file).id;
+  }
+
+  /**
    * A partial preview for a page the site would not show: a name from the address, the host as
    * site name and (if the site serves it) the favicon, with `error` saying why the rest is
    * missing. False if the note changed or went away meanwhile (then nothing is written).
    */
-  private async saveFromAddress(noteId: string, url: string, { error, errorInfo }: { error: string; errorInfo: ErrorInfo }): Promise<boolean> {
+  private async saveFromAddress(noteId: string, url: string, { error, errorInfo }: Failure): Promise<boolean> {
     let icon: Awaited<ReturnType<typeof makeIcon>> = null;
     try {
       const res = await safeFetch(new URL('/favicon.ico', url).toString(), {
@@ -371,6 +489,7 @@ export class LinkPreviews {
     const current = this.row(noteId);
     const note = this.db.select({ ownerId: notes.ownerId }).from(notes).where(eq(notes.id, noteId)).get();
     if (!current || current.url !== url || !note) return false;
+    const now = new Date();
     const favicon = icon
       ? this.store.save({ ownerId: note.ownerId, noteId, kind: 'link-icon', mime: icon.mime, ext: icon.ext, data: icon.data })
       : null;
@@ -389,7 +508,8 @@ export class LinkPreviews {
         imageFileId: null,
         faviconFileId: favicon?.id ?? null,
         jsonLd: null,
-        fetchedAt: new Date(),
+        fetchedAt: now,
+        checkedAt: now,
       })
       .where(eq(linkMeta.noteId, noteId))
       .run();
@@ -399,13 +519,14 @@ export class LinkPreviews {
     return true;
   }
 
-  private async process(noteId: string) {
+  /** `background`: an automatic refresh, of a link that is not pending. Otherwise it must (still) be. */
+  private async process(noteId: string, { background = false } = {}) {
     const start = this.row(noteId);
-    if (!start || start.status !== 'pending') return;
+    if (!start || (start.status === 'pending') === background) return;
     const url = start.url;
     const allowPrivate = this.config.linkPreviewAllowLan;
 
-    let result: { md: PageMetadata; finalUrl: string; contentType: string; thumb: Buffer | null; icon: Awaited<ReturnType<typeof makeIcon>> };
+    let result: FetchedPage;
     try {
       const page = await this.fetchPageCached(url);
       if (page.status >= 400) {
@@ -453,20 +574,14 @@ export class LinkPreviews {
       result = { md, finalUrl: page.finalUrl, contentType: page.contentType.split(';')[0]!.trim(), thumb, icon };
     } catch (err) {
       if (this.closed) return;
-      const failure =
-        err instanceof FetchError
-          ? { error: err.message, errorInfo: err.info }
-          : { error: 'Could not load the page', errorInfo: { code: 'link_failed' as const } };
+      const failure = err instanceof FetchError ? { error: err.message, errorInfo: err.info } : FAILED;
       if (!(err instanceof FetchError)) this.log.warn({ err, url }, 'link preview error');
       const current = this.row(noteId);
       if (current?.url !== url) return;
-      if (current.title || current.description || current.imageFileId || current.jsonLd) {
-        // A refresh failed: keep what an earlier fetch found (status ok with an error, see LinkMetaDto).
-        this.db.update(linkMeta).set({ status: 'ok', ...failure }).where(eq(linkMeta.noteId, noteId)).run();
-      } else if (err instanceof FetchError && err.blocked) {
+      if (!hasPreview(current) && err instanceof FetchError && err.blocked) {
         if (!(await this.saveFromAddress(noteId, url, failure))) return;
       } else {
-        this.db.update(linkMeta).set({ status: 'error', ...failure, fetchedAt: new Date() }).where(eq(linkMeta.noteId, noteId)).run();
+        this.saveFailure(current, failure);
       }
       this.onUpdate(noteId);
       return;
@@ -477,14 +592,25 @@ export class LinkPreviews {
     const current = this.row(noteId);
     const note = this.db.select({ ownerId: notes.ownerId }).from(notes).where(eq(notes.id, noteId)).get();
     if (!current || current.url !== url || !note) return;
+    if (hasPreview(current) && lostInformation(current, result)) {
+      this.saveFailure(current, DETAILS_MISSING);
+      this.log.info({ url }, 'link preview kept: the page is missing information it had before');
+      this.onUpdate(noteId);
+      return;
+    }
 
-    const image = result.thumb
-      ? this.store.save({ ownerId: note.ownerId, noteId, kind: 'link-image', mime: 'image/webp', ext: 'webp', data: result.thumb })
-      : null;
-    const favicon = result.icon
-      ? this.store.save({ ownerId: note.ownerId, noteId, kind: 'link-icon', mime: result.icon.mime, ext: result.icon.ext, data: result.icon.data })
-      : null;
-    const { md } = result;
+    const { md, thumb, icon } = result;
+    const file = { ownerId: note.ownerId, noteId };
+    // An image the page still has but that could not be loaded this time stays, and so does the icon.
+    const imageFileId = thumb
+      ? this.storeFile(current.imageFileId, { ...file, kind: 'link-image', mime: 'image/webp', ext: 'webp', data: thumb })
+      : md.image
+        ? current.imageFileId
+        : null;
+    const faviconFileId = icon
+      ? this.storeFile(current.faviconFileId, { ...file, kind: 'link-icon', mime: icon.mime, ext: icon.ext, data: icon.data })
+      : current.faviconFileId;
+    const now = new Date();
     this.db
       .update(linkMeta)
       .set({
@@ -497,14 +623,15 @@ export class LinkPreviews {
         siteName: md.siteName ?? new URL(result.finalUrl).hostname.replace(/^www\./, ''),
         ogType: md.ogType ?? null,
         contentType: result.contentType || null,
-        imageFileId: image?.id ?? null,
-        faviconFileId: favicon?.id ?? null,
+        imageFileId,
+        faviconFileId,
         jsonLd: md.jsonLd.length ? md.jsonLd : null,
-        fetchedAt: new Date(),
+        fetchedAt: now,
+        checkedAt: now,
       })
       .where(eq(linkMeta.noteId, noteId))
       .run();
-    this.store.delete([current.imageFileId, current.faviconFileId]);
+    this.store.delete([current.imageFileId, current.faviconFileId].filter((id) => id !== imageFileId && id !== faviconFileId));
     refreshSearchText(this.db, noteId);
     this.onUpdate(noteId);
   }

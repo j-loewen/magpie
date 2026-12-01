@@ -175,6 +175,28 @@ describe('import', () => {
     expect(topNotes.map((n) => n.type).sort()).toEqual(['code', 'link']);
   });
 
+  it('keeps how often links are refreshed, and never refreshes them otherwise', async () => {
+    const link = await note(alice, { type: 'link', title: 'Daily', content: { url: 'https://example.com/', description: '' } });
+    await note(alice, { type: 'link', title: 'Never', content: { url: 'https://example.com/', description: '' } });
+    await note(alice, { type: 'text', title: 'Text', content: { text: 'x' } });
+    await alice.patch(`/api/notes/${link.id}`, { refreshHours: 24 });
+    const files = unzipSync(new Uint8Array((await alice.get('/api/export')).rawPayload));
+    const manifest = JSON.parse(strFromU8(files['notes-export.json']!)) as { notes: { title: string; refreshHours?: unknown }[] };
+
+    const imported = async (m: typeof manifest) => {
+      const { res, body } = await upload(bob, 'notes-export.json', JSON.stringify(m));
+      expect(res.statusCode, res.body).toBe(200);
+      const all = await Promise.all((await notesIn(bob, body.folderId)).map((n) => fullNote(bob, n.id)));
+      return Object.fromEntries(all.map((n) => [n.title, n.refreshHours]));
+    };
+    expect(await imported(manifest)).toEqual({ Daily: 24, Never: null, Text: null });
+
+    // Older exports do not have it; other values and note types are ignored.
+    const edit = (hours: Record<string, unknown>) => ({ ...manifest, notes: manifest.notes.map((n) => ({ ...n, refreshHours: hours[n.title] })) });
+    expect(await imported(edit({}))).toEqual({ Daily: null, Never: null, Text: null });
+    expect(await imported(edit({ Daily: 0.001, Never: 'often', Text: 1 }))).toEqual({ Daily: null, Never: null, Text: null });
+  });
+
   it('imports browser bookmarks as link notes in folders', async () => {
     const { res, body } = await upload(alice, 'bookmarks.html', bookmarksHtml);
     expect(res.statusCode, res.body).toBe(200);
@@ -195,6 +217,7 @@ describe('import', () => {
     expect((await fullNote(alice, news.id)).content).toEqual({ url: 'https://news.example.org/', description: 'Daily news site\nwith two lines' });
     const recipes = tree.find((f) => f.name === 'Recipes')!;
     const pancakes = (await notesIn(alice, recipes.id))[0]!;
+    expect((await fullNote(alice, pancakes.id)).refreshHours).toBeNull();
     expect((await fullNote(alice, pancakes.id)).content).toMatchObject({ url: 'https://cook.example.net/pancakes?a=1&b=2' });
     // previews=false: nothing queued.
     expect(db.select().from(linkMeta).all()).toHaveLength(0);
