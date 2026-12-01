@@ -5,6 +5,7 @@ import { EditorView, keymap } from '@codemirror/view';
 import { indentWithTab } from '@codemirror/commands';
 import { syntaxHighlighting } from '@codemirror/language';
 import { oneDarkHighlightStyle } from '@codemirror/theme-one-dark';
+import i18next from 'i18next';
 
 /** Marks document changes that came from outside (props), so they are not reported as edits. */
 const External = Annotation.define<boolean>();
@@ -70,6 +71,39 @@ const readOnlyExtension = (readOnly: boolean): Extension => [
   EditorView.editable.of(!readOnly),
 ];
 
+/** CodeMirror's own texts (search panel, screen reader messages); translations: `codeMirror.<…>`. */
+const PHRASES = {
+  Find: 'find',
+  Replace: 'replaceField',
+  next: 'next',
+  previous: 'previous',
+  all: 'all',
+  'match case': 'matchCase',
+  regexp: 'regexp',
+  'by word': 'byWord',
+  replace: 'replace',
+  'replace all': 'replaceAll',
+  close: 'close',
+  'current match': 'currentMatch',
+  'on line': 'onLine',
+  'replaced $ matches': 'replacedMatches',
+  'replaced match on line $': 'replacedMatch',
+  'Go to line': 'goToLine',
+  go: 'go',
+  'Fold line': 'foldLine',
+  'Unfold line': 'unfoldLine',
+  'Folded lines': 'foldedLines',
+  'Unfolded lines': 'unfoldedLines',
+  'folded code': 'foldedCode',
+  unfold: 'unfold',
+  to: 'to',
+  'Control character': 'controlCharacter',
+  'Selection deleted': 'selectionDeleted',
+  Completions: 'completions',
+};
+const phrases = () =>
+  EditorState.phrases.of(Object.fromEntries(Object.entries(PHRASES).map(([text, key]) => [text, i18next.t(`codeMirror.${key}`)])));
+
 /** Small controlled wrapper around CodeMirror 6. */
 export function CodeMirror({
   value,
@@ -101,6 +135,7 @@ export function CodeMirror({
         doc: value,
         extensions: [
           basicSetup,
+          phrases(),
           keymap.of([indentWithTab]),
           baseTheme,
           gutters ? [] : EditorView.theme({ '.cm-gutters': { display: 'none' } }),

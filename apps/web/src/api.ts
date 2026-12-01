@@ -1,4 +1,6 @@
-import { CSRF_HEADER, CSRF_HEADER_VALUE, TAB_HEADER, type ApiError as ApiErrorBody } from '@notes/shared';
+import { CSRF_HEADER, CSRF_HEADER_VALUE, TAB_HEADER, type ApiError as ApiErrorBody, type ErrorParams } from '@notes/shared';
+import { translateError } from '@notes/note-types/client';
+import i18n from './i18n';
 
 /**
  * Identifies this browser tab, so live updates about its own changes are not sent back to it.
@@ -21,10 +23,16 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly params?: ErrorParams,
     readonly details?: unknown,
   ) {
     super(message);
   }
+}
+
+function toApiError(res: Response, body: unknown): ApiError {
+  const err = body as Partial<ApiErrorBody> | null;
+  return new ApiError(res.status, err?.error ?? 'error', err?.message ?? res.statusText, err?.params, err?.details);
 }
 
 type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
@@ -42,14 +50,17 @@ export async function api<T>(path: string, method: Method = 'GET', body?: unknow
   });
   if (res.status === 204) return undefined as T;
   const data = (await res.json().catch(() => null)) as unknown;
-  if (!res.ok) {
-    const err = data as Partial<ApiErrorBody> | null;
-    throw new ApiError(res.status, err?.error ?? 'error', err?.message ?? res.statusText, err?.details);
-  }
+  if (!res.ok) throw toApiError(res, data);
   return data as T;
 }
 
-export const errorMessage = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong');
+/** A readable message in the user's language (the server's English one if its code has no translation). */
+export function errorMessage(err: unknown): string {
+  if (err instanceof ApiError) return translateError(err, err.message);
+  // What fetch() throws when the server can't be reached.
+  if (err instanceof TypeError) return i18n.t('errors.network');
+  return err instanceof Error ? err.message : i18n.t('errors.unknown');
+}
 
 /** Upload a file as the raw request body. */
 export async function uploadFile<T>(path: string, file: Blob): Promise<T> {
@@ -60,20 +71,14 @@ export async function uploadFile<T>(path: string, file: Blob): Promise<T> {
     body: file,
   });
   const data = (await res.json().catch(() => null)) as unknown;
-  if (!res.ok) {
-    const err = data as Partial<ApiErrorBody> | null;
-    throw new ApiError(res.status, err?.error ?? 'error', err?.message ?? res.statusText, err?.details);
-  }
+  if (!res.ok) throw toApiError(res, data);
   return data as T;
 }
 
 /** Download a file from the API (errors are thrown, not shown as a page). */
 export async function downloadFile(path: string, fallbackName: string): Promise<void> {
   const res = await fetch(path, { credentials: 'same-origin' });
-  if (!res.ok) {
-    const err = (await res.json().catch(() => null)) as Partial<ApiErrorBody> | null;
-    throw new ApiError(res.status, err?.error ?? 'error', err?.message ?? res.statusText);
-  }
+  if (!res.ok) throw toApiError(res, await res.json().catch(() => null));
   const disposition = res.headers.get('content-disposition') ?? '';
   const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
   const plain = /filename="([^"]+)"/i.exec(disposition)?.[1];

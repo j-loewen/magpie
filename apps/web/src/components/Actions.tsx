@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo, useState, type ReactNode } from 're
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { Anchor, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
+import { useTranslation } from 'react-i18next';
 import type { FolderDto } from '@notes/shared';
 import { useMe } from '../auth';
 import { exportNotes, useCreateFolder, useFolderIndex, useLeaveShare, usePatchNote, useTrashActions, useTrashFolder, useTrashNote, useUpdateFolder } from '../data';
@@ -58,6 +59,7 @@ type Dialog =
 
 /** Owns the folder/note dialogs so the sidebar and pages share one implementation. */
 export function ActionsProvider({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
   const [dialog, setDialog] = useState<Dialog>(null);
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -95,7 +97,7 @@ export function ActionsProvider({ children }: { children: ReactNode }) {
               restore.mutate({ kind, id }, { onError: notifyError });
             }}
           >
-            Undo
+            {t('common.undo')}
           </Anchor>
         </Text>
       ),
@@ -114,7 +116,7 @@ export function ActionsProvider({ children }: { children: ReactNode }) {
       trashFolder: (folder) =>
         trashFolder.mutate(folder.id, {
           onSuccess: () => {
-            undoable(`"${folder.name}" moved to the trash.`, 'folder', folder.id);
+            undoable(t('actions.trashed', { name: folder.name }), 'folder', folder.id);
             const viewed = pathname.match(/^\/f\/([^/]+)/)?.[1];
             if (viewed && index.isWithin(viewed, folder.id)) void folderLink(folder.parentId);
           },
@@ -127,11 +129,11 @@ export function ActionsProvider({ children }: { children: ReactNode }) {
           {
             onSuccess: () => {
               if (!isPrivate) {
-                notifications.show({ message: `"${folder.name}" is no longer private.` });
+                notifications.show({ message: t('actions.notPrivate', { name: folder.name }) });
               } else if (privacy.unlocked) {
-                notifications.show({ message: `"${folder.name}" is now private. It will be hidden when private folders lock.` });
+                notifications.show({ message: t('actions.privateUnlocked', { name: folder.name }) });
               } else {
-                notifications.show({ message: `"${folder.name}" is now private and hidden. Use the lock button to show it.` });
+                notifications.show({ message: t('actions.privateHidden', { name: folder.name }) });
                 const viewed = pathname.match(/^\/f\/([^/]+)/)?.[1];
                 if (viewed && index.isWithin(viewed, folder.id)) void folderLink(folder.parentId);
               }
@@ -145,7 +147,7 @@ export function ActionsProvider({ children }: { children: ReactNode }) {
       trashNote: (note) =>
         trashNote.mutate(note.id, {
           onSuccess: () => {
-            undoable(`"${noteTitle(note.title)}" moved to the trash.`, 'note', note.id);
+            undoable(t('actions.trashed', { name: noteTitle(note.title) }), 'note', note.id);
             if (openNote === note.id) noteDialog.close();
           },
           onError: notifyError,
@@ -154,7 +156,8 @@ export function ActionsProvider({ children }: { children: ReactNode }) {
       importInto: (folderId, files) => setImportTarget({ folderId, files }),
       exportFolder: (folder) => {
         const id = `export-${folder?.id ?? 'all'}`;
-        notifications.show({ id, loading: true, autoClose: false, message: `Preparing ${folder ? `"${folder.name}"` : 'your notes'} for download…` });
+        const message = folder ? t('actions.exportingFolder', { name: folder.name }) : t('actions.exportingAll');
+        notifications.show({ id, loading: true, autoClose: false, message });
         exportNotes(folder?.id ?? null).then(
           () => notifications.hide(id),
           (err: unknown) => {
@@ -168,7 +171,7 @@ export function ActionsProvider({ children }: { children: ReactNode }) {
           { kind: target.kind, id: target.id },
           {
             onSuccess: () => {
-              notifications.show({ message: `"${target.name}" was removed from Shared with me.` });
+              notifications.show({ message: t('actions.leftShare', { name: target.name }) });
               const viewedFolder = pathname.match(/^\/f\/([^/]+)/)?.[1];
               if (target.kind === 'folder' && viewedFolder && index.isWithin(viewedFolder, target.id)) void navigate({ to: '/shared' });
               else if (target.kind === 'note' && openNote === target.id) noteDialog.close();
@@ -178,7 +181,7 @@ export function ActionsProvider({ children }: { children: ReactNode }) {
         ),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigate, pathname, openNote, noteDialog, index, privacy]);
+  }, [navigate, pathname, openNote, noteDialog, index, privacy, t]);
 
   return (
     <ActionsContext.Provider value={actions}>
@@ -187,10 +190,10 @@ export function ActionsProvider({ children }: { children: ReactNode }) {
         opened={dialog?.kind === 'create'}
         title={
           dialog?.kind === 'create' && dialog.parentId
-            ? `New folder in "${index.byId.get(dialog.parentId)?.name ?? ''}"`
-            : 'New folder'
+            ? t('folders.newIn', { name: index.byId.get(dialog.parentId)?.name ?? '' })
+            : t('folders.new')
         }
-        submitLabel="Create"
+        submitLabel={t('common.create')}
         loading={createFolder.isPending}
         onClose={close}
         onSubmit={(name) =>
@@ -209,7 +212,7 @@ export function ActionsProvider({ children }: { children: ReactNode }) {
       />
       <NameModal
         opened={dialog?.kind === 'rename'}
-        title="Rename folder"
+        title={t('folders.renameTitle')}
         initial={dialog?.kind === 'rename' ? dialog.folder.name : ''}
         loading={updateFolder.isPending}
         onClose={close}
@@ -220,7 +223,7 @@ export function ActionsProvider({ children }: { children: ReactNode }) {
       />
       <MoveModal
         opened={dialog?.kind === 'move-folder'}
-        title={dialog?.kind === 'move-folder' ? `Move "${dialog.folder.name}"` : ''}
+        title={dialog?.kind === 'move-folder' ? t('move.title', { name: dialog.folder.name }) : ''}
         currentFolderId={dialog?.kind === 'move-folder' ? dialog.folder.parentId : null}
         excludeFolderId={dialog?.kind === 'move-folder' ? dialog.folder.id : undefined}
         ownerId={dialog?.kind === 'move-folder' ? dialog.folder.ownerId : ''}
@@ -233,7 +236,7 @@ export function ActionsProvider({ children }: { children: ReactNode }) {
       />
       <MoveModal
         opened={dialog?.kind === 'move-note'}
-        title={dialog?.kind === 'move-note' ? `Move "${noteTitle(dialog.note.title)}"` : ''}
+        title={dialog?.kind === 'move-note' ? t('move.title', { name: noteTitle(dialog.note.title) }) : ''}
         currentFolderId={dialog?.kind === 'move-note' ? dialog.note.folderId : null}
         ownerId={dialog?.kind === 'move-note' ? noteOwner(dialog.note) : ''}
         loading={patchNote.isPending}

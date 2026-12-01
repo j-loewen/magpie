@@ -43,7 +43,7 @@ export const findUserById = (db: Db, id: string) => db.select().from(users).wher
 export const listUsers = (db: Db) => db.select().from(users).orderBy(users.createdAt).all();
 
 function insertUser(db: Db, input: { username: string; displayName?: string; passwordHash: string; role: Role }) {
-  if (findUserByUsername(db, input.username)) throw conflict('Username is already taken');
+  if (findUserByUsername(db, input.username)) throw conflict('Username is already taken', 'username_taken');
   return db
     .insert(users)
     .values({
@@ -67,7 +67,7 @@ export async function registerUser(db: Db, input: RegisterInput, allowRegistrati
   return db.transaction(
     (tx) => {
       const isFirst = countUsers(tx as unknown as Db) === 0;
-      if (!isFirst && !allowRegistration) throw forbidden('Registration is disabled');
+      if (!isFirst && !allowRegistration) throw forbidden('Registration is disabled', 'registration_disabled');
       return insertUser(tx as unknown as Db, { ...input, passwordHash, role: isFirst ? 'admin' : 'user' });
     },
     { behavior: 'immediate' },
@@ -82,7 +82,7 @@ export async function adminCreateUser(db: Db, input: AdminCreateUserInput) {
 /** Guard used by demote and delete: there must always be at least one admin left. */
 function assertNotLastAdmin(db: Db, target: UserRow) {
   if (target.role === 'admin' && countAdmins(db) <= 1) {
-    throw conflict('The last remaining admin cannot be demoted or deleted');
+    throw conflict('The last remaining admin cannot be demoted or deleted', 'last_admin');
   }
 }
 
@@ -92,7 +92,7 @@ export async function adminUpdateUser(
   patch: { role?: Role; displayName?: string; password?: string },
 ) {
   const target = findUserById(db, id);
-  if (!target) throw notFound('User not found');
+  if (!target) throw notFound('User not found', 'user_not_found');
   if (patch.role === 'user') assertNotLastAdmin(db, target);
   const passwordHash = patch.password ? await hashPassword(patch.password) : undefined;
   return db
@@ -109,9 +109,9 @@ export async function adminUpdateUser(
 }
 
 export function adminDeleteUser(db: Db, id: string, actingUserId: string) {
-  if (id === actingUserId) throw forbidden('You cannot delete your own account here');
+  if (id === actingUserId) throw forbidden('You cannot delete your own account here', 'delete_self');
   const target = findUserById(db, id);
-  if (!target) throw notFound('User not found');
+  if (!target) throw notFound('User not found', 'user_not_found');
   assertNotLastAdmin(db, target);
   db.delete(users).where(eq(users.id, id)).run();
 }
@@ -196,22 +196,22 @@ export function registerSsoUser(db: Db, identity: ExternalIdentity, allowRegistr
 export function linkIdentity(db: Db, userId: string, identity: ExternalIdentity) {
   const existing = findIdentity(db, identity.provider, identity.subject);
   if (existing?.userId === userId) return;
-  if (existing) throw conflict('This account is already connected to another user');
+  if (existing) throw conflict('This account is already connected to another user', 'identity_taken');
   const mine = db
     .select()
     .from(userIdentities)
     .where(and(eq(userIdentities.userId, userId), eq(userIdentities.provider, identity.provider)))
     .get();
-  if (mine) throw conflict('Another account of this provider is already connected; disconnect it first');
+  if (mine) throw conflict('Another account of this provider is already connected; disconnect it first', 'provider_in_use');
   db.insert(userIdentities).values({ provider: identity.provider, subject: identity.subject, userId, label: identity.label }).run();
 }
 
 /** Disconnect a provider. Refused when it is the only way left to sign in. */
 export function unlinkIdentity(db: Db, user: UserRow, provider: SsoProvider) {
   const all = db.select().from(userIdentities).where(eq(userIdentities.userId, user.id)).all();
-  if (!all.some((i) => i.provider === provider)) throw notFound('Not connected');
+  if (!all.some((i) => i.provider === provider)) throw notFound('Not connected', 'not_connected');
   if (!user.passwordHash && all.length === 1) {
-    throw conflict('Set a password first: otherwise you could no longer sign in');
+    throw conflict('Set a password first: otherwise you could no longer sign in', 'set_password_first');
   }
   db.delete(userIdentities).where(and(eq(userIdentities.userId, user.id), eq(userIdentities.provider, provider))).run();
 }

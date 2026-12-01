@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { rule } from './errors';
 
 /** Header every mutating request must carry (CSRF defence together with SameSite cookies). */
 export const CSRF_HEADER = 'x-notes-client';
@@ -9,7 +10,7 @@ export const usernameSchema = z
   .trim()
   .min(3, 'At least 3 characters')
   .max(32, 'At most 32 characters')
-  .regex(/^[a-zA-Z0-9._-]+$/, 'Only letters, digits, dot, dash and underscore');
+  .refine((v) => /^[a-zA-Z0-9._-]+$/.test(v), rule('Only letters, digits, dot, dash and underscore', 'username_format'));
 
 export const passwordSchema = z
   .string()

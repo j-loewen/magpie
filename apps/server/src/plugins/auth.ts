@@ -46,7 +46,7 @@ export function requireViewer(req: FastifyRequest): Viewer {
 /** Returns the logged-in admin session or throws 401/403. */
 export function requireAdmin(req: FastifyRequest): ActiveSession {
   const auth = requireUser(req);
-  if (auth.user.role !== 'admin') throw forbidden('Admin only');
+  if (auth.user.role !== 'admin') throw forbidden('Admin only', 'admin_only');
   return auth;
 }
 

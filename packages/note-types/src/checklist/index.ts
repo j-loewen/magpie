@@ -44,8 +44,6 @@ export function parseChecklistLines(text: string): ChecklistItem[] {
 
 export const checklistType = defineNoteType({
   id: 'checklist',
-  label: 'Checklist',
-  description: 'To-do or shopping list with checkboxes',
   version: 1,
   schema: z.object({ items: z.array(itemSchema).max(5000) }),
   createDefault: () => ({ items: [] }),

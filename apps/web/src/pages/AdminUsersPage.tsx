@@ -4,14 +4,18 @@ import { ActionIcon, Badge, Button, Group, Menu, Modal, PasswordInput, Select, S
 import { notifications } from '@mantine/notifications';
 import { IconDots, IconKey, IconPlus, IconShield, IconShieldOff, IconTrash } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import type { AdminCreateUserInput, AdminUpdateUserInput, Role, UserDto } from '@notes/shared';
 import { api, errorMessage } from '../api';
 import { useMe } from '../auth';
+import i18n from '../i18n';
+import { shortDate } from '../lib/format';
 
 const usersKey = ['admin', 'users'] as const;
-const notifyError = (err: unknown) => notifications.show({ color: 'red', title: 'Error', message: errorMessage(err) });
+const notifyError = (err: unknown) => notifications.show({ color: 'red', title: i18n.t('errors.error'), message: errorMessage(err) });
 
 export function AdminUsersPage() {
+  const { t } = useTranslation();
   const { data: me } = useMe();
   const qc = useQueryClient();
   const users = useQuery({ queryKey: usersKey, queryFn: () => api<UserDto[]>('/api/admin/users'), enabled: me?.role === 'admin' });
@@ -33,7 +37,7 @@ export function AdminUsersPage() {
     mutationFn: (id: string) => api<void>(`/api/admin/users/${id}`, 'DELETE'),
     onSuccess: () => {
       void refresh();
-      notifications.show({ message: 'User deleted' });
+      notifications.show({ message: t('users.deleted') });
     },
     onError: notifyError,
   });
@@ -42,20 +46,20 @@ export function AdminUsersPage() {
 
   const setRole = (user: UserDto, role: Role) => update.mutate({ id: user.id, patch: { role } });
   const confirmDelete = (user: UserDto) => {
-    if (window.confirm(`Delete "${user.username}" and all of their notes? This cannot be undone.`)) remove.mutate(user.id);
+    if (window.confirm(t('users.confirmDelete', { name: user.username }))) remove.mutate(user.id);
   };
 
   return (
     <Stack>
       <Group justify="space-between">
         <div>
-          <Title order={2}>Users</Title>
+          <Title order={2}>{t('nav.users')}</Title>
           <Text size="sm" c="dimmed">
-            Admins manage accounts. They cannot see other users' notes unless the notes are shared with them.
+            {t('users.hint')}
           </Text>
         </div>
         <Button leftSection={<IconPlus size={16} />} onClick={() => setCreateOpen(true)}>
-          New user
+          {t('users.new')}
         </Button>
       </Group>
 
@@ -63,9 +67,9 @@ export function AdminUsersPage() {
         <Table verticalSpacing="sm" highlightOnHover>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th>User</Table.Th>
-              <Table.Th>Role</Table.Th>
-              <Table.Th>Created</Table.Th>
+              <Table.Th>{t('users.user')}</Table.Th>
+              <Table.Th>{t('users.role')}</Table.Th>
+              <Table.Th>{t('users.created')}</Table.Th>
               <Table.Th w={48} />
             </Table.Tr>
           </Table.Thead>
@@ -74,7 +78,7 @@ export function AdminUsersPage() {
               <Table.Tr key={user.id}>
                 <Table.Td>
                   <Text size="sm" fw={500}>
-                    {user.displayName} {user.id === me?.id && <Text span c="dimmed" size="xs">(you)</Text>}
+                    {user.displayName} {user.id === me?.id && <Text span c="dimmed" size="xs">{t('users.you')}</Text>}
                   </Text>
                   <Text size="xs" c="dimmed">
                     @{user.username}
@@ -82,35 +86,35 @@ export function AdminUsersPage() {
                 </Table.Td>
                 <Table.Td>
                   <Badge variant="light" color={user.role === 'admin' ? 'grape' : 'gray'}>
-                    {user.role}
+                    {t(`users.roles.${user.role}`)}
                   </Badge>
                 </Table.Td>
                 <Table.Td>
-                  <Text size="sm">{new Date(user.createdAt).toLocaleDateString()}</Text>
+                  <Text size="sm">{shortDate(user.createdAt)}</Text>
                 </Table.Td>
                 <Table.Td>
                   <Menu position="bottom-end">
                     <Menu.Target>
-                      <ActionIcon variant="subtle" color="gray" aria-label={`Actions for ${user.username}`}>
+                      <ActionIcon variant="subtle" color="gray" aria-label={t('users.actionsFor', { name: user.username })}>
                         <IconDots size={16} />
                       </ActionIcon>
                     </Menu.Target>
                     <Menu.Dropdown>
                       {user.role === 'user' ? (
                         <Menu.Item leftSection={<IconShield size={16} />} onClick={() => setRole(user, 'admin')}>
-                          Make admin
+                          {t('users.makeAdmin')}
                         </Menu.Item>
                       ) : (
                         <Menu.Item leftSection={<IconShieldOff size={16} />} onClick={() => setRole(user, 'user')}>
-                          Remove admin
+                          {t('users.removeAdmin')}
                         </Menu.Item>
                       )}
                       <Menu.Item leftSection={<IconKey size={16} />} onClick={() => setResetFor(user)}>
-                        Reset password
+                        {t('users.resetPassword')}
                       </Menu.Item>
                       {user.id !== me?.id && (
                         <Menu.Item color="red" leftSection={<IconTrash size={16} />} onClick={() => confirmDelete(user)}>
-                          Delete
+                          {t('common.delete')}
                         </Menu.Item>
                       )}
                     </Menu.Dropdown>
@@ -129,11 +133,12 @@ export function AdminUsersPage() {
 }
 
 function CreateUserModal({ opened, onClose, onCreated }: { opened: boolean; onClose: () => void; onCreated: () => void }) {
+  const { t } = useTranslation();
   const [form, setForm] = useState<AdminCreateUserInput>({ username: '', password: '', displayName: '', role: 'user' });
   const create = useMutation({
     mutationFn: () => api<UserDto>('/api/admin/users', 'POST', { ...form, displayName: form.displayName || undefined }),
     onSuccess: (user) => {
-      notifications.show({ message: `Created ${user.username}` });
+      notifications.show({ message: t('users.createdUser', { name: user.username }) });
       setForm({ username: '', password: '', displayName: '', role: 'user' });
       onCreated();
       onClose();
@@ -145,19 +150,19 @@ function CreateUserModal({ opened, onClose, onCreated }: { opened: boolean; onCl
     create.mutate();
   };
   return (
-    <Modal opened={opened} onClose={onClose} title="New user">
+    <Modal opened={opened} onClose={onClose} title={t('users.new')}>
       <form onSubmit={submit}>
         <Stack>
-          <TextInput label="Username" required minLength={3} maxLength={32} value={form.username} onChange={(e) => setForm({ ...form, username: e.currentTarget.value })} />
-          <TextInput label="Display name" placeholder="Optional" maxLength={64} value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.currentTarget.value })} />
-          <PasswordInput label="Initial password" description="At least 8 characters" required minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.currentTarget.value })} />
-          <Select label="Role" data={[{ value: 'user', label: 'User' }, { value: 'admin', label: 'Admin' }]} value={form.role} allowDeselect={false} onChange={(v) => setForm({ ...form, role: (v as Role) ?? 'user' })} />
+          <TextInput label={t('auth.username')} required minLength={3} maxLength={32} value={form.username} onChange={(e) => setForm({ ...form, username: e.currentTarget.value })} />
+          <TextInput label={t('auth.displayName')} placeholder={t('auth.optional')} maxLength={64} value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.currentTarget.value })} />
+          <PasswordInput label={t('users.initialPassword')} description={t('auth.passwordHint')} required minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.currentTarget.value })} />
+          <Select label={t('users.role')} data={(['user', 'admin'] as const).map((value) => ({ value, label: t(`users.roles.${value}`) }))} value={form.role} allowDeselect={false} onChange={(v) => setForm({ ...form, role: (v as Role) ?? 'user' })} />
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button type="submit" loading={create.isPending}>
-              Create
+              {t('common.create')}
             </Button>
           </Group>
         </Stack>
@@ -167,11 +172,12 @@ function CreateUserModal({ opened, onClose, onCreated }: { opened: boolean; onCl
 }
 
 function ResetPasswordModal({ user, onClose }: { user: UserDto | null; onClose: () => void }) {
+  const { t } = useTranslation();
   const [password, setPassword] = useState('');
   const reset = useMutation({
     mutationFn: () => api<UserDto>(`/api/admin/users/${user!.id}`, 'PATCH', { password }),
     onSuccess: () => {
-      notifications.show({ message: `Password reset for ${user?.username}. They were signed out everywhere.` });
+      notifications.show({ message: t('users.passwordReset', { name: user?.username }) });
       setPassword('');
       onClose();
     },
@@ -182,16 +188,16 @@ function ResetPasswordModal({ user, onClose }: { user: UserDto | null; onClose: 
     reset.mutate();
   };
   return (
-    <Modal opened={user !== null} onClose={onClose} title={`Reset password for ${user?.username ?? ''}`}>
+    <Modal opened={user !== null} onClose={onClose} title={t('users.resetPasswordFor', { name: user?.username ?? '' })}>
       <form onSubmit={submit}>
         <Stack>
-          <PasswordInput label="New password" description="At least 8 characters" required minLength={8} autoFocus value={password} onChange={(e) => setPassword(e.currentTarget.value)} />
+          <PasswordInput label={t('auth.newPassword')} description={t('auth.passwordHint')} required minLength={8} autoFocus value={password} onChange={(e) => setPassword(e.currentTarget.value)} />
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button type="submit" loading={reset.isPending}>
-              Reset password
+              {t('users.resetPassword')}
             </Button>
           </Group>
         </Stack>

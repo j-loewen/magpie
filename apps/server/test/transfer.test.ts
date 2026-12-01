@@ -225,6 +225,7 @@ describe('import', () => {
     const bad = await upload(alice, 'scan.pdf', '%PDF-1.7');
     expect(bad.res.statusCode).toBe(400);
     expect(bad.res.json().message).toMatch(/not a supported file type/);
+    expect(bad.res.json()).toMatchObject({ error: 'import_unsupported', params: { name: 'scan.pdf' } });
   });
 
   it('imports a zip of files from another app, keeping its folders', async () => {
@@ -237,7 +238,7 @@ describe('import', () => {
     });
     const { res, body } = await upload(alice, 'Vault.zip', zip);
     expect(res.statusCode, res.body).toBe(200);
-    expect(body).toMatchObject({ notes: 2, skippedCount: 1, skipped: [{ name: 'Vault/Projects/photo.png', reason: 'Unsupported file type' }] });
+    expect(body).toMatchObject({ notes: 2, skippedCount: 1, skipped: [{ name: 'Vault/Projects/photo.png', reason: 'Unsupported file type', info: { code: 'file_unsupported' } }] });
     const tree = await folders(alice);
     const root = tree.find((f) => f.id === body.folderId)!;
     expect(root.name).toBe('Vault');
@@ -261,6 +262,7 @@ describe('import', () => {
     const res = await upload(alice, 'pics.zip', empty);
     expect(res.res.statusCode).toBe(400);
     expect(res.res.json().message).toMatch(/Nothing could be imported/);
+    expect(res.res.json()).toMatchObject({ error: 'import_nothing_reason', params: { name: 'a.png', reasonCode: 'file_unsupported' } });
     // Rolled back: no stray "pics" folder.
     expect((await folders(alice)).some((f) => f.name === 'pics')).toBe(false);
   });

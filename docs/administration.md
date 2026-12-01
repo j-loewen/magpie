@@ -17,7 +17,7 @@ Admins open **Users** in the user menu (top right). There they can:
 
 Deleting a user deletes their folders and notes, and anything they shared is gone for the people they shared it with. Edits they made in other people's notes are kept.
 
-Everyone manages their own profile, password, theme and [sign-in methods](sign-in.md) under **Settings**.
+Everyone manages their own profile, password, theme, language and [sign-in methods](sign-in.md) under **Settings**.
 
 ## Storage
 

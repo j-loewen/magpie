@@ -141,6 +141,7 @@ async function signInWith(
 
 /** The error message the app shows after a failed sign-in. */
 const ssoError = (location: string) => new URL(location, 'https://notes.example').searchParams.get('sso_error') ?? '';
+const ssoInfo = (location: string): unknown => JSON.parse(new URL(location, 'https://notes.example').searchParams.get('sso_info') ?? 'null');
 
 const me = (session: string | undefined) =>
   app.inject({ method: 'GET', url: '/api/me', headers: { cookie: `notes_sid=${session}` } }).then((r) => r.json());
@@ -196,6 +197,8 @@ describe('sign-in with OpenID Connect', () => {
     // The provider reporting a cancelled sign-in.
     const cancelled = await signInWith('oidc', { claims: { sub: 'u-3' } }, { tamper: (q) => (q.delete('code'), q.set('error', 'access_denied')) });
     expect(ssoError(cancelled.location)).toContain('Sign-in was cancelled');
+    expect(ssoInfo(cancelled.location)).toEqual({ code: 'sso_cancelled' });
+    expect(ssoInfo(badCode.location)).toMatchObject({ code: 'sso_provider_failed', params: { name: expect.any(String) } });
   });
 
   it('a state can only be used once and only together with its cookie', async () => {

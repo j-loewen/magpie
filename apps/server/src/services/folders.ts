@@ -108,12 +108,12 @@ export function updateFolder(db: Db, viewer: Viewer, id: string, input: UpdateFo
   if (input.name !== undefined) patch.name = input.name;
   if (input.parentId !== undefined && input.parentId !== folder.parentId) {
     if (input.parentId === null) {
-      if (folder.permission !== 'owner') throw forbidden('Only the owner can move this folder to the top level');
+      if (folder.permission !== 'owner') throw forbidden('Only the owner can move this folder to the top level', 'folder_top_level');
     } else {
       const target = getFolderFor(db, viewer, input.parentId, 'write');
-      if (target.ownerId !== folder.ownerId) throw badRequest('Folders can only be moved within the same owner’s folders');
+      if (target.ownerId !== folder.ownerId) throw badRequest('Folders can only be moved within the same owner’s folders', 'folder_other_owner');
       if (subtreeFolderIds(db, id).includes(input.parentId)) {
-        throw badRequest('A folder cannot be moved into itself or one of its subfolders');
+        throw badRequest('A folder cannot be moved into itself or one of its subfolders', 'folder_into_itself');
       }
     }
     patch.parentId = input.parentId;
@@ -122,7 +122,7 @@ export function updateFolder(db: Db, viewer: Viewer, id: string, input: UpdateFo
     if (changesFolder) tx.update(folders).set(patch).where(eq(folders.id, id)).run();
     if (input.private === true) {
       if (!tx.select().from(userPrivacy).where(eq(userPrivacy.userId, viewer.id)).get()) {
-        throw badRequest('Set a PIN or password for private folders first');
+        throw badRequest('Set a PIN or password for private folders first', 'private_needs_secret');
       }
       tx.insert(folderPrivate).values({ userId: viewer.id, folderId: id }).onConflictDoNothing().run();
     } else if (input.private === false) {
@@ -139,7 +139,7 @@ export function trashFolder(db: Db, viewer: Viewer, id: string) {
   const ids = subtreeFolderIds(db, id);
   // Never trash content the user cannot currently see.
   const hidden = hiddenFolderIds(db, viewer);
-  if (ids.some((f) => hidden.has(f))) throw conflict('Unlock private folders to delete this folder');
+  if (ids.some((f) => hidden.has(f))) throw conflict('Unlock private folders to delete this folder', 'unlock_to_delete');
   const deletedAt = new Date();
   db.transaction((tx) => {
     tx.update(folders).set({ deletedAt }).where(and(inArray(folders.id, ids), isNull(folders.deletedAt))).run();

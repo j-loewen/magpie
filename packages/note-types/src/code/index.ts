@@ -76,8 +76,6 @@ for (const [ext, lang] of Object.entries(EXTENSIONS)) if (!LANGUAGE_EXT.has(lang
 
 export const codeType = defineNoteType({
   id: 'code',
-  label: 'Code',
-  description: 'Source code with syntax highlighting',
   version: 1,
   schema: z.object({
     code: z.string().max(2_000_000),

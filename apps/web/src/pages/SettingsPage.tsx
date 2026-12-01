@@ -1,18 +1,23 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Button, Container, Group, Modal, NumberInput, Paper, PasswordInput, SegmentedControl, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Button, Container, Group, Modal, NativeSelect, NumberInput, Paper, PasswordInput, SegmentedControl, Stack, Text, TextInput, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useMantineColorScheme } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import type { IdentityDto, PrivacyStatusDto, SsoProvider, Theme, UserDto } from '@notes/shared';
+import { translateError } from '@notes/note-types/client';
 import { api, errorMessage } from '../api';
-import { meKey, startSso, useAuthStatus, useMe, useUpdatePrefs } from '../auth';
+import { meKey, readSsoError, startSso, useAuthStatus, useMe, useUpdatePrefs } from '../auth';
 import { IconBrandGithub, IconFileExport, IconFileImport, IconKey, IconTrashX } from '@tabler/icons-react';
 import type { PruneResultDto } from '@notes/shared';
 import { usePruneStorage, useStorage } from '../data';
 import { useActions } from '../components/Actions';
 import { SecretModal, usePrivacy } from '../components/Privacy';
+import i18n, { LANGUAGE_NAMES } from '../i18n';
+import { fileSize } from '../lib/format';
 
-const notifyError = (err: unknown) => notifications.show({ color: 'red', title: 'Error', message: errorMessage(err) });
+const notifyError = (err: unknown) => notifications.show({ color: 'red', title: i18n.t('errors.error'), message: errorMessage(err) });
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
@@ -31,12 +36,13 @@ function Section({ title, description, children }: { title: string; description?
 }
 
 export function SettingsPage() {
+  const { t } = useTranslation();
   const { data: me } = useMe();
   if (!me) return null;
   return (
     <Container size="sm" px={0}>
       <Stack>
-        <Title order={2}>Settings</Title>
+        <Title order={2}>{t('nav.settings')}</Title>
         <ProfileSection me={me} />
         <AppearanceSection me={me} />
         <PrivateFoldersSection me={me} />
@@ -50,23 +56,24 @@ export function SettingsPage() {
 }
 
 function ProfileSection({ me }: { me: UserDto }) {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const [displayName, setDisplayName] = useState(me.displayName);
   const save = useMutation({
     mutationFn: () => api<UserDto>('/api/me/profile', 'PATCH', { displayName }),
     onSuccess: (user) => {
       qc.setQueryData(meKey, user);
-      notifications.show({ message: 'Profile saved' });
+      notifications.show({ message: t('settings.profileSaved') });
     },
     onError: notifyError,
   });
   return (
-    <Section title="Profile">
-      <TextInput label="Username" value={me.username} disabled />
-      <TextInput label="Display name" maxLength={64} value={displayName} onChange={(e) => setDisplayName(e.currentTarget.value)} />
+    <Section title={t('settings.profile')}>
+      <TextInput label={t('auth.username')} value={me.username} disabled />
+      <TextInput label={t('auth.displayName')} maxLength={64} value={displayName} onChange={(e) => setDisplayName(e.currentTarget.value)} />
       <Group justify="flex-end">
         <Button onClick={() => save.mutate()} loading={save.isPending} disabled={!displayName.trim() || displayName === me.displayName}>
-          Save
+          {t('common.save')}
         </Button>
       </Group>
     </Section>
@@ -74,13 +81,14 @@ function ProfileSection({ me }: { me: UserDto }) {
 }
 
 function AppearanceSection({ me }: { me: UserDto }) {
+  const { t } = useTranslation();
   const updatePrefs = useUpdatePrefs();
   const { setColorScheme } = useMantineColorScheme();
   return (
-    <Section title="Appearance">
+    <Section title={t('settings.appearance')}>
       <div>
         <Text size="sm" fw={500} mb={4}>
-          Theme
+          {t('settings.theme.label')}
         </Text>
         <SegmentedControl
           value={me.prefs.theme}
@@ -90,17 +98,29 @@ function AppearanceSection({ me }: { me: UserDto }) {
             updatePrefs.mutate({ theme }, { onError: notifyError });
           }}
           data={[
-            { label: 'Light', value: 'light' },
-            { label: 'Dark', value: 'dark' },
-            { label: 'System', value: 'system' },
+            { label: t('settings.theme.light'), value: 'light' },
+            { label: t('settings.theme.dark'), value: 'dark' },
+            { label: t('settings.theme.system'), value: 'system' },
           ]}
         />
       </div>
+      <NativeSelect
+        label={t('settings.language')}
+        maw={260}
+        // A language this version of the app doesn't have works like "auto" (see resolveLanguage).
+        value={me.prefs.language in LANGUAGE_NAMES ? me.prefs.language : 'auto'}
+        data={[
+          { value: 'auto', label: t('settings.languageAuto') },
+          ...Object.entries(LANGUAGE_NAMES).map(([value, label]) => ({ value, label })),
+        ]}
+        onChange={(e) => updatePrefs.mutate({ language: e.currentTarget.value }, { onError: notifyError })}
+      />
     </Section>
   );
 }
 
 function PrivateFoldersSection({ me }: { me: UserDto }) {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const updatePrefs = useUpdatePrefs();
   const { data: privacy } = usePrivacy();
@@ -113,36 +133,36 @@ function PrivateFoldersSection({ me }: { me: UserDto }) {
       qc.setQueryData(['privacy'], status);
       for (const key of [['folders'], ['notes'], ['trash'], ['search']]) void qc.invalidateQueries({ queryKey: key });
       setRemoveOpen(false);
-      notifications.show({ message: 'PIN removed. All private folders are normal folders again.' });
+      notifications.show({ message: t('settings.private.removed') });
     },
     onError: notifyError,
   });
-  const word = privacy?.kind === 'password' ? 'password' : 'PIN';
+  const kind = privacy?.kind ?? 'pin';
 
   return (
     <Section
-      title="Private folders"
-      description="Private folders are hidden everywhere (sidebar, search, trash) until you enter your PIN. Unlocking applies to this browser only."
+      title={t('settings.private.title')}
+      description={t('settings.private.hint')}
     >
       <Group justify="space-between">
         <Text size="sm">
-          {privacy?.hasSecret ? `A private-folder ${word} is set.` : 'No PIN set yet. Set one to start making folders private.'}
+          {privacy?.hasSecret ? t(`settings.private.isSet.${kind}`) : t('settings.private.notSet')}
         </Text>
         <Group gap="xs">
           <Button variant={privacy?.hasSecret ? 'default' : 'filled'} onClick={() => setSecretOpen(true)}>
-            {privacy?.hasSecret ? `Change ${word}` : 'Set PIN'}
+            {privacy?.hasSecret ? t(`settings.private.change.${kind}`) : t('settings.private.set')}
           </Button>
           {privacy?.hasSecret && (
             <Button variant="subtle" color="red" onClick={() => setRemoveOpen(true)}>
-              Remove
+              {t('common.remove')}
             </Button>
           )}
         </Group>
       </Group>
       <NumberInput
-        label="Stay unlocked for"
-        description="After you enter the PIN, private folders stay visible for this many minutes."
-        suffix=" min"
+        label={t('settings.private.minutes')}
+        description={t('settings.private.minutesHint')}
+        suffix={t('settings.private.minutesSuffix')}
         min={1}
         max={1440}
         maw={260}
@@ -161,7 +181,7 @@ function PrivateFoldersSection({ me }: { me: UserDto }) {
           setSecretOpen(false);
         }}
       />
-      <Modal opened={removeOpen} onClose={() => setRemoveOpen(false)} title={`Remove private-folder ${word}?`}>
+      <Modal opened={removeOpen} onClose={() => setRemoveOpen(false)} title={t(`settings.private.removeTitle.${kind}`)}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -169,9 +189,9 @@ function PrivateFoldersSection({ me }: { me: UserDto }) {
           }}
         >
           <Stack>
-            <Text size="sm">All private folders become normal, visible folders. Nothing is deleted.</Text>
+            <Text size="sm">{t('settings.private.removeHint')}</Text>
             <PasswordInput
-              label="Your account password"
+              label={t('privacy.accountPassword')}
               data-autofocus
               autoComplete="current-password"
               value={accountPassword}
@@ -179,10 +199,10 @@ function PrivateFoldersSection({ me }: { me: UserDto }) {
             />
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setRemoveOpen(false)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" color="red" loading={remove.isPending} disabled={!accountPassword}>
-                Remove {word}
+                {t(`settings.private.remove.${kind}`)}
               </Button>
             </Group>
           </Stack>
@@ -193,65 +213,66 @@ function PrivateFoldersSection({ me }: { me: UserDto }) {
 }
 
 function TransferSection() {
+  const { t } = useTranslation();
   const actions = useActions();
   return (
     <Section
-      title="Import & export"
-      description="Export downloads a zip with all your notes: a file the app can import again, plus every note as a readable file (Markdown, text, code) in your folder structure. Private folders are included only while they are unlocked. Notes shared with you are not included."
+      title={t('settings.transfer.title')}
+      description={t('settings.transfer.hint')}
     >
       <Group gap="xs">
         <Button variant="default" leftSection={<IconFileExport size={16} />} onClick={() => actions.exportFolder(null)}>
-          Export all my notes
+          {t('settings.transfer.export')}
         </Button>
         <Button variant="default" leftSection={<IconFileImport size={16} />} onClick={() => actions.importInto(null)}>
-          Import…
+          {t('common.import')}
         </Button>
       </Group>
       <Text size="xs" c="dimmed" mt="xs">
-        Import accepts exports from this app, browser bookmarks, Markdown, text and code files (or a zip of them), and OPML
-        or FreeMind mind maps. Folders and single notes can also be exported from their menu.
+        {t('settings.transfer.importHint')}
       </Text>
     </Section>
   );
 }
 
-const megabytes = (bytes: number) =>
-  bytes < 1024 * 1024 ? `${Math.max(bytes ? 1 : 0, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-
-function pruneSummary(r: PruneResultDto): string {
-  const parts = [
-    r.noteFolders && `files of ${r.noteFolders} deleted ${r.noteFolders === 1 ? 'note' : 'notes'}`,
-    r.strayFiles && `${r.strayFiles} leftover ${r.strayFiles === 1 ? 'file' : 'files'}`,
-    r.missingFiles && `${r.missingFiles} broken file ${r.missingFiles === 1 ? 'entry' : 'entries'}`,
-    r.sessions && `${r.sessions} expired ${r.sessions === 1 ? 'login' : 'logins'}`,
+function pruneSummary(t: TFunction, r: PruneResultDto): string {
+  const items = [
+    r.noteFolders && t('settings.storage.noteFolders', { count: r.noteFolders }),
+    r.strayFiles && t('settings.storage.strayFiles', { count: r.strayFiles }),
+    r.missingFiles && t('settings.storage.missingFiles', { count: r.missingFiles }),
+    r.sessions && t('settings.storage.sessions', { count: r.sessions }),
   ].filter(Boolean);
-  const db = `Database ${megabytes(r.databaseBytesBefore)} → ${megabytes(r.databaseBytesAfter)}.`;
-  return parts.length ? `Removed ${parts.join(', ')} (${megabytes(r.bytesFreed)} freed). ${db}` : `Nothing unused was found. ${db}`;
+  const removed = items.length
+    ? t('settings.storage.removed', { items: items.join(', '), size: fileSize(r.bytesFreed) })
+    : t('settings.storage.nothing');
+  const database = t('settings.storage.databaseChange', { before: fileSize(r.databaseBytesBefore), after: fileSize(r.databaseBytesAfter) });
+  return `${removed} ${database}`;
 }
 
 /** Admins: disk space used on the server and a clean-up of everything no longer used. */
 function StorageSection() {
+  const { t } = useTranslation();
   const storage = useStorage(true);
   const prune = usePruneStorage();
-  const [result, setResult] = useState<string | null>(null);
+  const [result, setResult] = useState<PruneResultDto | null>(null);
   const s = storage.data;
   return (
     <Section
-      title="Storage (admin)"
-      description="Space used on the server. Clean-up removes the files of permanently deleted notes, leftover files and expired logins, and compacts the database. Notes in anyone's trash are not touched."
+      title={t('settings.storage.title')}
+      description={t('settings.storage.hint')}
     >
       {s && (
         <Stack gap={4}>
           <Group justify="space-between" maw={420}>
-            <Text size="sm">Preview images and icons</Text>
+            <Text size="sm">{t('settings.storage.images')}</Text>
             <Text size="sm" c="dimmed">
-              {s.files.count} {s.files.count === 1 ? 'file' : 'files'} · {megabytes(s.files.bytes)}
+              {t('settings.storage.files', { count: s.files.count })} · {fileSize(s.files.bytes)}
             </Text>
           </Group>
           <Group justify="space-between" maw={420}>
-            <Text size="sm">Database</Text>
+            <Text size="sm">{t('settings.storage.database')}</Text>
             <Text size="sm" c="dimmed">
-              {megabytes(s.databaseBytes)}
+              {fileSize(s.databaseBytes)}
             </Text>
           </Group>
         </Stack>
@@ -264,19 +285,19 @@ function StorageSection() {
           onClick={() =>
             prune.mutate(undefined, {
               onSuccess: (r) => {
-                setResult(pruneSummary(r));
-                notifications.show({ message: 'Storage cleaned up.' });
+                setResult(r);
+                notifications.show({ message: t('settings.storage.done') });
               },
               onError: notifyError,
             })
           }
         >
-          Clean up now
+          {t('settings.storage.cleanUp')}
         </Button>
       </Group>
       {result && (
         <Text size="sm" c="dimmed">
-          {result}
+          {pruneSummary(t, result)}
         </Text>
       )}
     </Section>
@@ -287,6 +308,7 @@ const PROVIDER_ICON: Record<SsoProvider, typeof IconKey> = { github: IconBrandGi
 
 /** Connect or disconnect GitHub / the OIDC provider. Shown when the server has any set up. */
 function SignInMethodsSection({ me }: { me: UserDto }) {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const status = useAuthStatus();
   const identities = useQuery({ queryKey: ['identities'], queryFn: () => api<IdentityDto[]>('/api/me/identities') });
@@ -299,11 +321,13 @@ function SignInMethodsSection({ me }: { me: UserDto }) {
 
   // Back from the provider: report how connecting went, then tidy the address bar.
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const error = params.get('sso_error');
-    const linked = params.get('sso_linked');
-    if (error) notifications.show({ color: 'red', title: 'Could not connect the account', message: error, autoClose: false });
-    if (linked) notifications.show({ message: 'Account connected. You can now sign in with it.' });
+    const error = readSsoError();
+    const linked = new URLSearchParams(window.location.search).get('sso_linked');
+    if (error) {
+      const message = translateError(error.info, error.message);
+      notifications.show({ color: 'red', title: i18n.t('settings.signIn.failed'), message, autoClose: false });
+    }
+    if (linked) notifications.show({ message: i18n.t('settings.signIn.linked') });
     if (error || linked) window.history.replaceState(null, '', window.location.pathname);
   }, []);
 
@@ -311,7 +335,7 @@ function SignInMethodsSection({ me }: { me: UserDto }) {
   if (providers.length === 0) return null;
   const connected = identities.data ?? [];
   return (
-    <Section title="Sign-in methods" description="Sign in with these accounts instead of your password.">
+    <Section title={t('settings.signIn.title')} description={t('settings.signIn.hint')}>
       {providers.map((p) => {
         const Icon = PROVIDER_ICON[p.id];
         const identity = connected.find((i) => i.provider === p.id);
@@ -326,7 +350,7 @@ function SignInMethodsSection({ me }: { me: UserDto }) {
                   {p.name}
                 </Text>
                 <Text size="xs" c="dimmed" truncate="end">
-                  {identity ? `Connected as ${identity.label}` : 'Not connected'}
+                  {identity ? t('settings.signIn.connectedAs', { name: identity.label }) : t('settings.signIn.notConnected')}
                 </Text>
               </div>
             </Group>
@@ -335,11 +359,11 @@ function SignInMethodsSection({ me }: { me: UserDto }) {
                 variant="default"
                 size="xs"
                 disabled={lastWay}
-                title={lastWay ? 'Set a password first, so you can still sign in' : undefined}
+                title={lastWay ? t('settings.signIn.lastWay') : undefined}
                 loading={unlink.isPending && unlink.variables === p.id}
                 onClick={() => unlink.mutate(p.id)}
               >
-                Disconnect
+                {t('settings.signIn.disconnect')}
               </Button>
             ) : (
               <Button
@@ -354,7 +378,7 @@ function SignInMethodsSection({ me }: { me: UserDto }) {
                   });
                 }}
               >
-                Connect
+                {t('settings.signIn.connect')}
               </Button>
             )}
           </Group>
@@ -365,6 +389,7 @@ function SignInMethodsSection({ me }: { me: UserDto }) {
 }
 
 function PasswordSection({ me }: { me: UserDto }) {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const [currentPassword, setCurrent] = useState('');
   const [newPassword, setNew] = useState('');
@@ -378,7 +403,7 @@ function PasswordSection({ me }: { me: UserDto }) {
       setNew('');
       setConfirm('');
       void qc.invalidateQueries({ queryKey: meKey });
-      notifications.show({ message: first ? 'Password set. You can now also sign in with it.' : 'Password changed. Other sessions were signed out.' });
+      notifications.show({ message: first ? t('settings.password.wasSet') : t('settings.password.wasChanged') });
     },
     onError: notifyError,
   });
@@ -389,23 +414,19 @@ function PasswordSection({ me }: { me: UserDto }) {
   };
   return (
     <Section
-      title={first ? 'Set a password' : 'Change password'}
-      description={
-        first
-          ? `Your account has no password yet. With one, you can also sign in as "${me.username}" without a provider, and set up private folders.`
-          : 'Changing your password signs you out on all other devices.'
-      }
+      title={first ? t('settings.password.setTitle') : t('settings.password.change')}
+      description={first ? t('settings.password.setHint', { name: me.username }) : t('settings.password.changeHint')}
     >
       <form onSubmit={submit}>
         <Stack>
           {!first && (
-            <PasswordInput label="Current password" autoComplete="current-password" required value={currentPassword} onChange={(e) => setCurrent(e.currentTarget.value)} />
+            <PasswordInput label={t('settings.password.current')} autoComplete="current-password" required value={currentPassword} onChange={(e) => setCurrent(e.currentTarget.value)} />
           )}
-          <PasswordInput label="New password" description="At least 8 characters" autoComplete="new-password" required minLength={8} value={newPassword} onChange={(e) => setNew(e.currentTarget.value)} />
-          <PasswordInput label="Confirm new password" autoComplete="new-password" required error={mismatch && 'Passwords do not match'} value={confirm} onChange={(e) => setConfirm(e.currentTarget.value)} />
+          <PasswordInput label={t('auth.newPassword')} description={t('auth.passwordHint')} autoComplete="new-password" required minLength={8} value={newPassword} onChange={(e) => setNew(e.currentTarget.value)} />
+          <PasswordInput label={t('settings.password.confirm')} autoComplete="new-password" required error={mismatch && t('auth.mismatch')} value={confirm} onChange={(e) => setConfirm(e.currentTarget.value)} />
           <Group justify="flex-end">
             <Button type="submit" loading={change.isPending}>
-              {first ? 'Set password' : 'Change password'}
+              {first ? t('settings.password.set') : t('settings.password.change')}
             </Button>
           </Group>
         </Stack>

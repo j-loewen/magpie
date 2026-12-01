@@ -3,6 +3,7 @@ import { Navigate, Outlet, Link, useNavigate, useRouterState } from '@tanstack/r
 import { ActionIcon, AppShell, Avatar, Burger, Button, Center, Divider, Group, Kbd, Loader, Menu, NavLink, ScrollArea, Stack, Text, TextInput, Title, Tooltip, UnstyledButton } from '@mantine/core';
 import { useDisclosure, useHotkeys, useOs } from '@mantine/hooks';
 import { IconBrandGithub, IconChevronDown, IconCloudOff, IconLogout, IconSearch, IconSettings, IconTrash, IconUsers, IconUsersGroup } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
 import { useLogout, useMe } from '../auth';
 import { useLiveUpdates, type LiveStatus } from '../live';
 import { ActionsProvider } from './Actions';
@@ -18,6 +19,7 @@ import { STATUS_BAR_HEIGHT, StatusBarProvider, useStatusBarHost } from './Status
 const GITHUB_URL = 'https://github.com/j-loewen/magpie';
 
 export function AppLayout() {
+  const { t } = useTranslation();
   const { data: me, isPending, isError, refetch, isFetching } = useMe();
   const logout = useLogout();
   const navigate = useNavigate();
@@ -28,7 +30,10 @@ export function AppLayout() {
   // Pages scroll inside the content panel, not the window: a new page starts at the top.
   // (Search changes, like opening a note dialog, keep the position.)
   const content = useRef<HTMLDivElement>(null);
-  useEffect(() => content.current?.scrollTo(0, 0), [pathname]);
+  useEffect(() => {
+    // In braces: scrollTo returns a promise in newer browsers, which React would take for a cleanup function.
+    content.current?.scrollTo(0, 0);
+  }, [pathname]);
 
   if (isPending) return <Center mih="100dvh"><Loader /></Center>;
   // Network error (offline, server down): not a reason to send the user to the sign-in page.
@@ -37,12 +42,12 @@ export function AppLayout() {
       <Center mih="100dvh" p="md">
         <Stack align="center" gap="sm" maw={360} ta="center">
           <IconCloudOff size={40} stroke={1.5} color="var(--mantine-color-dimmed)" />
-          <Title order={3}>Can't reach the server</Title>
+          <Title order={3}>{t('layout.offlineTitle')}</Title>
           <Text c="dimmed" size="sm">
-            Check your connection. Notes are stored on your server, so they need it to open.
+            {t('layout.offlineText')}
           </Text>
           <Button variant="light" loading={isFetching} onClick={() => void refetch()}>
-            Try again
+            {t('common.tryAgain')}
           </Button>
         </Stack>
       </Center>
@@ -68,7 +73,7 @@ export function AppLayout() {
       <AppShell.Header>
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Group gap="xs" wrap="nowrap">
-            <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Toggle sidebar" />
+            <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label={t('layout.toggleSidebar')} />
             {/* A flex box, not inline: inline, the logo would sit on the text baseline and end up too high. */}
             <UnstyledButton component={Link} to="/" onClick={close} style={{ display: 'flex', alignItems: 'center' }}>
               <Logo height={30} />
@@ -80,7 +85,7 @@ export function AppLayout() {
             <ThemeToggle />
             <Menu position="bottom-end" width={200}>
               <Menu.Target>
-                <UnstyledButton aria-label="User menu">
+                <UnstyledButton aria-label={t('layout.userMenu')}>
                   <Group gap={6} wrap="nowrap">
                     <Avatar size={30} radius="xl" color="initials" name={me.displayName} />
                     <Text size="sm" fw={500} visibleFrom="xs">
@@ -93,11 +98,11 @@ export function AppLayout() {
               <Menu.Dropdown>
                 <Menu.Label>@{me.username}</Menu.Label>
                 <Menu.Item component={Link} to="/settings" leftSection={<IconSettings size={16} />}>
-                  Settings
+                  {t('nav.settings')}
                 </Menu.Item>
                 {me.role === 'admin' && (
                   <Menu.Item component={Link} to="/admin/users" leftSection={<IconUsers size={16} />}>
-                    Users
+                    {t('nav.users')}
                   </Menu.Item>
                 )}
                 <InstallMenuItem />
@@ -108,7 +113,7 @@ export function AppLayout() {
                   rel="noopener noreferrer"
                   leftSection={<IconBrandGithub size={16} />}
                 >
-                  Magpie on GitHub
+                  {t('layout.github')}
                 </Menu.Item>
                 <Menu.Divider />
                 <Menu.Item
@@ -116,7 +121,7 @@ export function AppLayout() {
                   leftSection={<IconLogout size={16} />}
                   onClick={() => logout.mutate(undefined, { onSuccess: () => void navigate({ to: '/login' }) })}
                 >
-                  Sign out
+                  {t('layout.signOut')}
                 </Menu.Item>
               </Menu.Dropdown>
             </Menu>
@@ -135,7 +140,7 @@ export function AppLayout() {
         <AppShell.Section>
           <Divider my={6} />
           <NavLink
-            label="Shared with me"
+            label={t('nav.shared')}
             leftSection={<IconUsersGroup size={18} />}
             component={Link}
             to="/shared"
@@ -143,7 +148,7 @@ export function AppLayout() {
             active={pathname === '/shared'}
           />
           <NavLink
-            label="Trash"
+            label={t('nav.trash')}
             leftSection={<IconTrash size={18} />}
             component={Link}
             to="/trash"
@@ -172,6 +177,7 @@ export function AppLayout() {
 }
 
 function SidebarSearch({ onSearch }: { onSearch: () => void }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const input = useRef<HTMLInputElement>(null);
@@ -189,8 +195,8 @@ function SidebarSearch({ onSearch }: { onSearch: () => void }) {
     <form onSubmit={submit} role="search">
       <TextInput
         ref={input}
-        placeholder="Search"
-        aria-label="Search"
+        placeholder={t('nav.search')}
+        aria-label={t('nav.search')}
         leftSection={<IconSearch size={16} />}
         rightSection={<Kbd size="xs">{os === 'macos' ? '⌘' : 'Ctrl'}+K</Kbd>}
         rightSectionWidth={64}
@@ -203,19 +209,20 @@ function SidebarSearch({ onSearch }: { onSearch: () => void }) {
 
 /** Shown only when live updates have been unavailable for a while (brief reconnects stay silent). */
 function LiveIndicator({ status }: { status: LiveStatus }) {
+  const { t } = useTranslation();
   const [show, setShow] = useState(false);
   useEffect(() => {
     if (status === 'live') {
       setShow(false);
       return;
     }
-    const t = setTimeout(() => setShow(true), 10_000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setShow(true), 10_000);
+    return () => clearTimeout(timer);
   }, [status]);
   if (!show) return null;
   return (
-    <Tooltip label="Live updates are paused (reconnecting). Changes made elsewhere show up after a reload." multiline w={260}>
-      <ActionIcon variant="subtle" color="orange" size="lg" aria-label="Live updates paused" onClick={() => window.location.reload()}>
+    <Tooltip label={t('layout.livePausedHint')} multiline w={260}>
+      <ActionIcon variant="subtle" color="orange" size="lg" aria-label={t('layout.livePaused')} onClick={() => window.location.reload()}>
         <IconCloudOff size={20} />
       </ActionIcon>
     </Tooltip>

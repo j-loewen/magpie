@@ -62,7 +62,26 @@ Check the generated SQL: drizzle-kit sometimes splits expression indexes like `i
 
 ## Tests
 
-Server tests are in `apps/server/test` and run with vitest against an in-memory database: `npm test`. `test/helpers.ts` has `makeApp()` and a `client()` that behaves like a browser (session cookie, CSRF header).
+Server tests are in `apps/server/test` and run with vitest against an in-memory database: `npm test`. `test/helpers.ts` has `makeApp()` and a `client()` that behaves like a browser (session cookie, CSRF header). `locales.test.ts` checks the texts of the web app (see below).
+
+## Translations
+
+All text in the web app and the note types is in `apps/web/src/locales/en.json` (with [i18next](https://www.i18next.com/)). To add a language:
+
+1. Copy the file to `<code>.json` (e.g. `de.json`, `pt-BR.json`) and translate the values. Keep the `{{…}}` placeholders; a `$` in `codeMirror` texts stands for a number.
+2. Register it in `apps/web/src/i18n.ts` (`RESOURCES` and `LANGUAGE_NAMES`). It then shows up in **Settings**, and is used for browsers set to that language.
+
+Texts missing in a language are shown in English. Some special cases:
+
+- **Plurals** are separate keys ending in `_one` and `_other`. Languages with other forms add them, e.g. `_few` and `_many`. No other key may end like that.
+- **Icons** (`icons`): the icon's name, then more words to find it by, separated by commas.
+- **Errors** (`errors`): the server sends a code from `packages/shared/src/errors.ts`, with values for the text if needed, along with an English message. That message is shown when a code has no text.
+
+In the code:
+
+- Components use `useTranslation()`. Write keys out in full (`t('trash.restore')`, or `` t(`folder.sorts.${sort}`) ``), so the tests find missing and unused texts.
+- Translate whole sentences with placeholders, never parts put together in code: the word order differs between languages.
+- Format dates and numbers with the helpers in `apps/web/src/lib/format.ts`, or with `formatLocale()`.
 
 ## Docker image
 

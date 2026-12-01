@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { z } from 'zod';
-import { noteColorSchema, noteIconSchema, type ImportResultDto } from '@notes/shared';
+import { noteColorSchema, noteIconSchema, type ErrorCode, type ErrorInfo, type ImportResultDto } from '@notes/shared';
 import {
   cleanText,
   getNoteType,
@@ -207,13 +207,15 @@ class Importer {
     private readonly ownerId: string,
   ) {}
 
-  skip(name: string, reason: string) {
+  skip(name: string, reason: string, info: ErrorCode | ErrorInfo) {
     this.skippedCount++;
-    if (this.skipped.length < SKIPPED_LISTED) this.skipped.push({ name, reason });
+    if (this.skipped.length < SKIPPED_LISTED) this.skipped.push({ name, reason, info: typeof info === 'string' ? { code: info } : info });
   }
 
   folder(parentId: string | null, name: string, createdAt?: Date): string {
-    if (++this.folders > MAX_FOLDERS) throw badRequest(`An import can create at most ${MAX_FOLDERS} folders`);
+    if (++this.folders > MAX_FOLDERS) {
+      throw badRequest(`An import can create at most ${MAX_FOLDERS} folders`, 'import_too_many_folders', { params: { max: MAX_FOLDERS } });
+    }
     const id = crypto.randomUUID();
     const clean = name.replace(/\s+/g, ' ').trim().slice(0, 120) || 'Folder';
     this.db
@@ -249,11 +251,13 @@ class Importer {
         typeVersion = def.version;
         searchText = def.toSearchText(content);
       } catch (err) {
-        this.skip(source, err instanceof Error ? err.message : 'Invalid content');
+        this.skip(source, err instanceof Error ? err.message : 'Invalid content', err instanceof NoteContentError ? err.info : 'invalid_content');
         return;
       }
     }
-    if (++this.notes > MAX_NOTES) throw badRequest(`An import can create at most ${MAX_NOTES} notes`);
+    if (++this.notes > MAX_NOTES) {
+      throw badRequest(`An import can create at most ${MAX_NOTES} notes`, 'import_too_many_notes', { params: { max: MAX_NOTES } });
+    }
     const updatedAt = input.updatedAt ?? input.createdAt ?? new Date();
     const row = this.db
       .insert(notes)
@@ -286,20 +290,21 @@ class Importer {
     const def = noteTypeForExtension(ext);
     if (!def?.fromFile) return false;
     if (bytes.length > MAX_FILE_BYTES) {
-      this.skip(path, 'File is larger than 5 MB');
+      this.skip(path, 'File is larger than 5 MB', 'file_too_large');
       return true;
     }
     try {
       const content = def.fromFile(cleanText(new TextDecoder().decode(bytes)), ext);
       this.note(folderId, path, { type: def.id, title: dot > 0 ? name.slice(0, dot) : name, content });
     } catch (err) {
-      this.skip(path, err instanceof NoteContentError ? err.message : 'Could not read the file');
+      if (err instanceof NoteContentError) this.skip(path, err.message, err.info);
+      else this.skip(path, 'Could not read the file', 'file_unreadable');
     }
     return true;
   }
 
   manifest(parentId: string | null, m: Manifest) {
-    if (m.version > EXPORT_VERSION) throw badRequest('This export was made by a newer version of the app');
+    if (m.version > EXPORT_VERSION) throw badRequest('This export was made by a newer version of the app', 'import_newer_version');
     // Create folders parents-first; folders whose parent is missing go to the top of the import.
     const newIds = new Map<string, string>();
     const known = new Set(m.folders.map((f) => f.id));
@@ -337,7 +342,7 @@ class Importer {
     for (const link of folder.links) {
       const url = parseHttpUrl(link.url);
       if (!url) {
-        this.skip(link.title || link.url, 'Not a web address');
+        this.skip(link.title || link.url, 'Not a web address', 'not_web_address');
         continue;
       }
       this.note(parentId, link.title || link.url, {
@@ -366,7 +371,7 @@ class Importer {
       // Only create a folder once something is imported into it.
       const def = noteTypeForExtension(path.slice(path.lastIndexOf('.') + 1));
       if (!def?.fromFile || path.lastIndexOf('.') <= cut + 1) {
-        this.skip(path, 'Unsupported file type');
+        this.skip(path, 'Unsupported file type', 'file_unsupported');
         continue;
       }
       this.file(dirId(dir), path, bytes);
@@ -389,16 +394,16 @@ function readZip(data: Uint8Array): [string, Uint8Array][] {
     const files = unzipSync(data, {
       filter: (f) => {
         if (f.name.endsWith('/') || IGNORED.test(f.name)) return false;
-        if (++entries > MAX_ENTRIES) throw badRequest('The archive contains too many files');
+        if (++entries > MAX_ENTRIES) throw badRequest('The archive contains too many files', 'archive_too_many_files');
         total += f.originalSize;
-        if (total > MAX_UNZIPPED_BYTES) throw badRequest('The archive is too large once unpacked');
+        if (total > MAX_UNZIPPED_BYTES) throw badRequest('The archive is too large once unpacked', 'archive_too_large');
         return true;
       },
     });
     return Object.entries(files).sort(([a], [b]) => a.localeCompare(b));
   } catch (err) {
     if (err instanceof Error && 'statusCode' in err) throw err;
-    throw badRequest('The archive could not be read');
+    throw badRequest('The archive could not be read', 'archive_unreadable');
   }
 }
 
@@ -411,7 +416,7 @@ function parseManifest(text: string): Manifest | null {
   }
   if ((json as { format?: unknown } | null)?.format !== EXPORT_FORMAT) return null;
   const parsed = manifestSchema.safeParse(json);
-  if (!parsed.success) throw badRequest('The export file is damaged or incomplete');
+  if (!parsed.success) throw badRequest('The export file is damaged or incomplete', 'import_damaged');
   return parsed.data;
 }
 
@@ -450,12 +455,15 @@ export function importUpload(
         created = importer.folder(target, baseName(input.name));
         importer.bookmarks(created, parseBookmarks(text));
       } else if (!importer.file(target, input.name, input.data)) {
-        throw badRequest(`"${input.name}" is not a supported file type`);
+        throw badRequest(`"${input.name}" is not a supported file type`, 'import_unsupported', { params: { name: input.name } });
       }
     }
     if (importer.notes === 0 && importer.folders <= 1) {
       const first = importer.skipped[0];
-      throw badRequest(first ? `Nothing could be imported: ${first.name}: ${first.reason}` : 'Nothing to import was found in this file');
+      if (!first) throw badRequest('Nothing to import was found in this file', 'import_nothing');
+      throw badRequest(`Nothing could be imported: ${first.name}: ${first.reason}`, 'import_nothing_reason', {
+        params: { ...first.info.params, name: first.name, reason: first.reason, reasonCode: first.info.code },
+      });
     }
     return importer.result(created);
   });

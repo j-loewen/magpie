@@ -75,12 +75,26 @@ describe('sessions', () => {
     ({ app } = await makeApp());
     const c = client(app);
     await c.register('alice');
-    expect((await c.get('/api/me')).json().prefs).toEqual({ theme: 'system', unlockMinutes: 10 });
+    expect((await c.get('/api/me')).json().prefs).toEqual({ theme: 'system', language: 'auto', unlockMinutes: 10 });
     const res = await c.patch('/api/me/prefs', { theme: 'dark' });
-    expect(res.json().prefs).toEqual({ theme: 'dark', unlockMinutes: 10 });
+    expect(res.json().prefs).toEqual({ theme: 'dark', language: 'auto', unlockMinutes: 10 });
     // Changing one preference keeps the others.
-    expect((await c.patch('/api/me/prefs', { unlockMinutes: 7 })).json().prefs).toEqual({ theme: 'dark', unlockMinutes: 7 });
-    expect((await c.patch('/api/me/prefs', { theme: 'light' })).json().prefs).toEqual({ theme: 'light', unlockMinutes: 7 });
+    expect((await c.patch('/api/me/prefs', { unlockMinutes: 7 })).json().prefs).toEqual({ theme: 'dark', language: 'auto', unlockMinutes: 7 });
+    expect((await c.patch('/api/me/prefs', { theme: 'light' })).json().prefs).toEqual({ theme: 'light', language: 'auto', unlockMinutes: 7 });
+    expect((await c.patch('/api/me/prefs', { language: 'de' })).json().prefs).toEqual({ theme: 'light', language: 'de', unlockMinutes: 7 });
+    expect((await c.patch('/api/me/prefs', { language: '' })).statusCode).toBe(400);
+  });
+
+  it('reports errors with a code (and values) to translate', async () => {
+    ({ app } = await makeApp());
+    const c = client(app);
+    expect((await c.get('/api/me')).json()).toMatchObject({ error: 'unauthorized' });
+    expect((await c.register('al ice')).json()).toMatchObject({ error: 'username_format', message: 'Only letters, digits, dot, dash and underscore' });
+    expect((await c.register('al')).json()).toMatchObject({ error: 'too_short', params: { count: 3 }, message: 'At least 3 characters' });
+    expect((await c.register('a'.repeat(33))).json()).toMatchObject({ error: 'too_long', params: { count: 32 } });
+    await c.register('alice');
+    expect((await client(app).login('alice', 'wrong')).json()).toMatchObject({ error: 'wrong_login' });
+    expect((await c.patch('/api/me/prefs', { theme: 'pink' })).json()).toMatchObject({ error: 'bad_request' });
   });
 
   it('changing the password logs out other sessions but keeps the current one', async () => {

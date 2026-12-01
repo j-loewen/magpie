@@ -328,13 +328,19 @@ describe('link previews', () => {
     flakyBlocked = true;
     await alice.post(`/api/notes/${note.id}/refresh-meta`);
     const after = (await settled(alice, note.id)).meta!;
-    expect(after).toEqual({ ...before, error: 'The site answered with HTTP 403' });
+    expect(after).toEqual({
+      ...before,
+      error: 'The site answered with HTTP 403',
+      errorInfo: { code: 'link_http_status', params: { status: 403 } },
+    });
     // The image file was kept, not deleted.
     expect((await alice.get(after.imageUrl!)).statusCode).toBe(200);
 
     flakyBlocked = false;
     await alice.post(`/api/notes/${note.id}/refresh-meta`);
-    expect((await settled(alice, note.id)).meta?.error).toBeUndefined();
+    const fixed = (await settled(alice, note.id)).meta;
+    expect(fixed?.error).toBeUndefined();
+    expect(fixed?.errorInfo).toBeUndefined();
   });
 
   it('builds a partial preview from the address when the site blocks the page', async () => {

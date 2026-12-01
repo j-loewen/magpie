@@ -1,0 +1,1 @@
+ALTER TABLE `link_meta` ADD `error_info` text;

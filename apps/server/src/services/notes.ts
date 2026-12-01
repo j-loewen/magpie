@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { applyNoteOrder, type CreateNoteInput, type NoteDto, type NoteSort, type NoteSummaryDto, type PatchNoteInput, type Permission, type SaveNoteInput } from '@notes/shared';
-import { getNoteType, missingForSave, NoteContentError, upgradeContent, validateContent, type NoteTypeDef } from '@notes/note-types';
+import { getNoteType, MISSING_TEXT, missingForSave, NoteContentError, upgradeContent, validateContent, type NoteTypeDef } from '@notes/note-types';
 import type { Db } from '../db';
 import { noteShares, notes, users, type NoteRow } from '../db/schema';
 import { hooksFor } from '../note-hooks';
@@ -53,7 +53,7 @@ export function toNoteDto(db: Db, viewer: Viewer, row: NoteRow, permission?: Per
 
 function requireType(type: string): NoteTypeDef<unknown> {
   const def = getNoteType(type);
-  if (!def) throw badRequest(`Unknown note type "${type}"`);
+  if (!def) throw badRequest(`Unknown note type "${type}"`, 'unknown_note_type', { params: { type } });
   return def;
 }
 
@@ -61,7 +61,7 @@ function checkContent(def: NoteTypeDef<unknown>, content: unknown) {
   try {
     return validateContent(def, content);
   } catch (err) {
-    if (err instanceof NoteContentError) throw badRequest(err.message);
+    if (err instanceof NoteContentError) throw badRequest(err.message, err.info.code, { params: err.info.params });
     throw err;
   }
 }
@@ -69,7 +69,7 @@ function checkContent(def: NoteTypeDef<unknown>, content: unknown) {
 /** A note needs a name (and whatever its type requires, e.g. a link's address) to be saved. */
 function requireComplete(def: NoteTypeDef<unknown>, title: string, content: unknown) {
   const missing = missingForSave(def, title, content);
-  if (missing) throw badRequest(missing);
+  if (missing) throw badRequest(MISSING_TEXT[missing], `missing_${missing}`);
 }
 
 export function runAfterSave(db: Db, row: NoteRow) {
@@ -192,7 +192,7 @@ export function createNote(db: Db, viewer: Viewer, input: CreateNoteInput): Note
   const id = input.id ?? crypto.randomUUID();
   // Any note with this id (also someone else's, or one in the trash) blocks it; the client then loads that note.
   if (input.id && db.select({ id: notes.id }).from(notes).where(eq(notes.id, input.id)).get()) {
-    throw conflict('A note with this id already exists');
+    throw conflict('A note with this id already exists', 'note_id_taken');
   }
   const row = db
     .insert(notes)
@@ -220,9 +220,9 @@ export function createNote(db: Db, viewer: Viewer, input: CreateNoteInput): Note
 export function saveNote(db: Db, viewer: Viewer, id: string, input: SaveNoteInput): NoteDto {
   const row = getNoteFor(db, viewer, id, 'write');
   const current = toNoteDto(db, viewer, row, row.permission);
-  if (current.readOnlyReason) throw badRequest('This note cannot be edited with this version of the app');
+  if (current.readOnlyReason) throw badRequest('This note cannot be edited with this version of the app', 'note_not_editable');
   if (row.version !== input.version) {
-    throw conflict('This note was changed somewhere else', { current });
+    throw conflict('This note was changed somewhere else', 'note_changed', { details: { current } });
   }
   const def = requireType(row.type);
   const content = checkContent(def, input.content);
@@ -241,7 +241,7 @@ export function saveNote(db: Db, viewer: Viewer, id: string, input: SaveNoteInpu
     .where(and(eq(notes.id, id), eq(notes.version, input.version)))
     .returning()
     .get();
-  if (!updated) throw conflict('This note was changed somewhere else', { current: getNote(db, viewer, id) });
+  if (!updated) throw conflict('This note was changed somewhere else', 'note_changed', { details: { current: getNote(db, viewer, id) } });
   runAfterSave(db, updated);
   return toNoteDto(db, viewer, updated, row.permission);
 }
@@ -252,10 +252,10 @@ export function patchNote(db: Db, viewer: Viewer, id: string, input: PatchNoteIn
   const patch: Partial<typeof notes.$inferInsert> = {};
   if (input.folderId !== undefined && input.folderId !== note.folderId) {
     if (input.folderId === null) {
-      if (note.permission !== 'owner') throw forbidden('Only the owner can move this note to the top level');
+      if (note.permission !== 'owner') throw forbidden('Only the owner can move this note to the top level', 'note_top_level');
     } else {
       const target = getFolderFor(db, viewer, input.folderId, 'write');
-      if (target.ownerId !== note.ownerId) throw badRequest('Notes can only be moved within the same owner’s folders');
+      if (target.ownerId !== note.ownerId) throw badRequest('Notes can only be moved within the same owner’s folders', 'note_other_owner');
     }
     patch.folderId = input.folderId;
   }

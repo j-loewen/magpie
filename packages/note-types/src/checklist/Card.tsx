@@ -1,5 +1,6 @@
 import { Group, Progress, Stack, Text } from '@mantine/core';
 import { IconSquare, IconSquareCheck } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
 import type { NoteCardProps } from '../editor-kit/types';
 import { CHECKED, UNCHECKED } from './index';
 
@@ -24,12 +25,13 @@ function previewItems(excerpt: string, max: number) {
 }
 
 export function ChecklistCardBody({ excerpt, meta, expanded }: NoteCardProps) {
+  const { t } = useTranslation();
   const progress = meta as ChecklistMeta | undefined;
   const items = previewItems(excerpt, expanded ? EXPANDED_ITEMS : PREVIEW_ITEMS);
   if (!items.length) {
     return (
       <Text size="sm" c="dimmed" fs="italic">
-        Empty list
+        {t('noteTypes.checklist.emptyCard')}
       </Text>
     );
   }
@@ -45,7 +47,7 @@ export function ChecklistCardBody({ excerpt, meta, expanded }: NoteCardProps) {
       ))}
       {progress && progress.total > 0 && (
         <Group gap="xs" wrap="nowrap" mt={4}>
-          <Progress value={(progress.done / progress.total) * 100} size="xs" style={{ flex: 1 }} aria-label="Progress" />
+          <Progress value={(progress.done / progress.total) * 100} size="xs" style={{ flex: 1 }} aria-label={t('noteTypes.checklist.progress')} />
           <Text size="xs" c="dimmed">
             {progress.done}/{progress.total}
           </Text>

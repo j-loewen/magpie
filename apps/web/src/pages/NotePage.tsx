@@ -36,10 +36,11 @@ import {
   IconTrash,
   IconX,
 } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
 import { canEdit, type NoteDto } from '@notes/shared';
-import type { SharedContent } from '@notes/note-types';
-import { getClientNoteType } from '@notes/note-types/client';
-import { api, ApiError } from '../api';
+import type { Missing, SharedContent } from '@notes/note-types';
+import { getClientNoteType, noteTypeLabel } from '@notes/note-types/client';
+import { api, ApiError, errorMessage } from '../api';
 import { useMe } from '../auth';
 import { useCreateNote, useFolderIndex, useNote, usePatchNote, useRefreshMeta } from '../data';
 import { useActions } from '../components/Actions';
@@ -80,6 +81,7 @@ export function NoteView({
   shared?: SharedContent & { title?: string };
   chrome: NoteChrome;
 }) {
+  const { t } = useTranslation();
   const dialog = useNoteDialog();
   const index = useFolderIndex();
   const { data: me } = useMe();
@@ -96,7 +98,7 @@ export function NoteView({
       type: draftDef.id,
       typeVersion: draftDef.version,
       title: '',
-      content: draftDef.createDefault(),
+      content: getClientNoteType(draftDef.id)?.newContent?.() ?? draftDef.createDefault(),
       version: 0,
       pinned: false,
       icon: null,
@@ -129,9 +131,9 @@ export function NoteView({
     return (
       <Center mih={200}>
         <Stack align="center" gap="xs">
-          <Text c="dimmed">Unknown note type "{draftType}".</Text>
+          <Text c="dimmed">{t('errors.unknown_note_type', { type: draftType })}</Text>
           <Button variant="light" onClick={chrome.onClose}>
-            Close
+            {t('common.close')}
           </Button>
         </Stack>
       </Center>
@@ -149,10 +151,10 @@ export function NoteView({
     return (
       <Center mih={200}>
         <Stack align="center" gap="xs">
-          <Title order={3}>{missing ? 'Note not found' : 'Could not load note'}</Title>
-          <Text c="dimmed">{missing ? 'It may have been moved to the trash.' : note.error.message}</Text>
+          <Title order={3}>{missing ? t('note.notFound') : t('note.loadFailed')}</Title>
+          <Text c="dimmed">{missing ? t('note.notFoundHint') : errorMessage(note.error)}</Text>
           <Button variant="light" onClick={chrome.onClose}>
-            Close
+            {t('common.close')}
           </Button>
         </Stack>
       </Center>
@@ -160,12 +162,6 @@ export function NoteView({
   }
   return null;
 }
-
-const READ_ONLY_TEXT: Record<NonNullable<NoteDto['readOnlyReason']>, string> = {
-  'unknown-type': 'This note type is not available in this version of the app, so the note is shown read-only.',
-  'newer-version': 'This note was saved by a newer version of the app and is shown read-only.',
-  'invalid-content': 'This note’s content could not be read, so it is shown read-only.',
-};
 
 function NoteEditor({
   note,
@@ -178,6 +174,7 @@ function NoteEditor({
   onCreated: () => void;
   prefill?: { title: string; content?: unknown };
 }) {
+  const { t } = useTranslation();
   const draft = useNoteDraft(note, { onCreated });
   // Shared from another app: filled in as if typed, so it saves as soon as it is complete.
   useEffect(() => {
@@ -245,7 +242,7 @@ function NoteEditor({
   useBlocker({
     shouldBlockFn: () => {
       const missing = draft.unsavable();
-      return missing ? !window.confirm(`This note is not saved: ${missing.toLowerCase()} first.\n\nLeave anyway and lose your changes?`) : false;
+      return missing ? !window.confirm(`${t(`note.missing.${missing}.leave`)}\n\n${t('note.confirmLeave')}`) : false;
     },
     // The browser's own "leave page?" prompt already covers reloads and closing the tab.
     enableBeforeUnload: false,
@@ -254,10 +251,10 @@ function NoteEditor({
   const saveMineAsCopy = () => {
     const mine = draft.resolve.takeTheirsKeepMine();
     createNote.mutate(
-      { type: note.type, folderId: note.folderId, title: `${mine.title || 'Untitled'} (my version)`, content: mine.content },
+      { type: note.type, folderId: note.folderId, title: t('note.myVersion', { title: mine.title || t('common.untitled') }), content: mine.content },
       {
         onSuccess: (copy) => {
-          notifyOk('Your version was saved as a new note.');
+          notifyOk(t('note.savedCopy'));
           dialog.open(copy.id);
         },
         onError: notifyError,
@@ -298,41 +295,41 @@ function NoteEditor({
           {(isEditing || draft.status !== 'saved') && <SaveIndicator status={draft.status} missing={draft.missing} updatedAt={note.updatedAt} />}
           {!readOnly &&
             (isEditing ? (
-              <Tooltip label={draft.missing ? `${draft.missing} first` : 'Back to view mode'} openDelay={400}>
+              <Tooltip label={draft.missing ? t(`note.missing.${draft.missing}.first`) : t('note.doneHint')} openDelay={400}>
                 <Button size="xs" variant="light" leftSection={<IconCheck size={14} />} disabled={Boolean(draft.missing)} onClick={finishEditing}>
-                  Done
+                  {t('common.done')}
                 </Button>
               </Tooltip>
             ) : (
-              <Tooltip label="Edit this note (E)" openDelay={400}>
+              <Tooltip label={t('note.editHint')} openDelay={400}>
                 <Button size="xs" variant="default" leftSection={<IconPencil size={14} />} onClick={() => setEditing(true)}>
-                  Edit
+                  {t('note.edit')}
                 </Button>
               </Tooltip>
             ))}
           {/* Nothing to share, pin, move or trash before the note exists. */}
           {!draft.isNew && <Menu position="bottom-end">
             <Menu.Target>
-              <ActionIcon variant="subtle" color="gray" aria-label="Note actions">
+              <ActionIcon variant="subtle" color="gray" aria-label={t('notes.actions')}>
                 <IconDots size={18} />
               </ActionIcon>
             </Menu.Target>
             <Menu.Dropdown>
               <Menu.Label>
-                {type?.def.label ?? note.type} · created {relativeTime(note.createdAt)}
+                {noteTypeLabel(note.type)} · {t('note.created', { time: relativeTime(note.createdAt) })}
               </Menu.Label>
               <Menu.Item
                 leftSection={<IconDownload size={16} />}
                 onClick={() => downloadNote({ type: note.type, title: draft.title, content: draft.content, meta: note.meta })}
               >
-                Download
+                {t('note.download')}
               </Menu.Item>
               {owner && (
                 <Menu.Item
                   leftSection={<IconShare size={16} />}
-                  onClick={() => actions.share({ kind: 'note', id: note.id, name: draft.title || 'Untitled' })}
+                  onClick={() => actions.share({ kind: 'note', id: note.id, name: draft.title || t('common.untitled') })}
                 >
-                  Share…
+                  {t('common.share')}
                 </Menu.Item>
               )}
               {!readOnly && (
@@ -341,14 +338,14 @@ function NoteEditor({
                     leftSection={note.pinned ? <IconPinnedOff size={16} /> : <IconPin size={16} />}
                     onClick={() => patch.mutate({ id: note.id, pinned: !note.pinned }, { onError: notifyError })}
                   >
-                    {note.pinned ? 'Unpin' : 'Pin to top'}
+                    {note.pinned ? t('notes.unpin') : t('notes.pin')}
                   </Menu.Item>
                   {!sharedAlone && (
                     <Menu.Item
                       leftSection={<IconArrowsMove size={16} />}
                       onClick={() => actions.moveNote({ id: note.id, title: draft.title, folderId: note.folderId })}
                     >
-                      Move to…
+                      {t('common.moveTo')}
                     </Menu.Item>
                   )}
                 </>
@@ -356,9 +353,9 @@ function NoteEditor({
               {sharedAlone && (
                 <Menu.Item
                   leftSection={<IconLogout2 size={16} />}
-                  onClick={() => actions.leaveShare({ kind: 'note', id: note.id, name: draft.title || 'Untitled' })}
+                  onClick={() => actions.leaveShare({ kind: 'note', id: note.id, name: draft.title || t('common.untitled') })}
                 >
-                  Remove from Shared with me
+                  {t('common.leaveShare')}
                 </Menu.Item>
               )}
               {owner && (
@@ -372,26 +369,26 @@ function NoteEditor({
                       actions.trashNote({ id: note.id, title: draft.title, folderId: note.folderId });
                     }}
                   >
-                    Move to trash
+                    {t('common.moveToTrash')}
                   </Menu.Item>
                 </>
               )}
             </Menu.Dropdown>
           </Menu>}
           {chrome.onToggleMaximize && (
-            <Tooltip label={chrome.maximized ? 'Restore size' : 'Full screen'} openDelay={400}>
+            <Tooltip label={chrome.maximized ? t('note.restoreSize') : t('note.fullScreen')} openDelay={400}>
               <ActionIcon
                 variant="subtle"
                 color="gray"
-                aria-label={chrome.maximized ? 'Restore size' : 'Full screen'}
+                aria-label={chrome.maximized ? t('note.restoreSize') : t('note.fullScreen')}
                 onClick={chrome.onToggleMaximize}
               >
                 {chrome.maximized ? <IconArrowsMinimize size={18} /> : <IconArrowsMaximize size={18} />}
               </ActionIcon>
             </Tooltip>
           )}
-          <Tooltip label={isEditing ? 'Close' : 'Close (Esc)'} openDelay={400}>
-            <ActionIcon variant="subtle" color="gray" aria-label="Close" onClick={chrome.onClose}>
+          <Tooltip label={isEditing ? t('common.close') : t('note.closeHint')} openDelay={400}>
+            <ActionIcon variant="subtle" color="gray" aria-label={t('common.close')} onClick={chrome.onClose}>
               <IconX size={18} />
             </ActionIcon>
           </Tooltip>
@@ -403,8 +400,8 @@ function NoteEditor({
         <NoteIconPicker note={note} readOnly={!isEditing || draft.isNew} />
         <TextInput
           variant="unstyled"
-          placeholder="Name"
-          aria-label="Name"
+          placeholder={t('common.name')}
+          aria-label={t('common.name')}
           maxLength={300}
           readOnly={!isEditing}
           // The dialog focuses the element marked with data-autofocus (else its first button).
@@ -418,7 +415,7 @@ function NoteEditor({
 
       {!readOnly && (lookingUp || (draft.missing && (draft.status === 'new' || draft.status === 'incomplete'))) && (
         <Text size="xs" mb="sm" mt={-6} c={draft.status === 'incomplete' && !lookingUp ? 'orange' : 'dimmed'}>
-          {lookingUp ? 'Looking up the page title…' : `${draft.missing} to save this note.`}
+          {lookingUp ? t('note.lookingUp') : t(`note.missing.${draft.missing}.toSave`)}
         </Text>
       )}
 
@@ -428,11 +425,11 @@ function NoteEditor({
             permission={note.permission}
             ownerName={note.ownerName}
             shareCount={note.shareCount}
-            onManage={() => actions.share({ kind: 'note', id: note.id, name: draft.title || 'Untitled' })}
+            onManage={() => actions.share({ kind: 'note', id: note.id, name: draft.title || t('common.untitled') })}
           />
           {note.updatedByName && (
             <Text size="xs" c="dimmed">
-              Last edited by {note.updatedByName} {relativeTime(note.updatedAt)}
+              {t('note.lastEditedBy', { name: note.updatedByName, time: relativeTime(note.updatedAt) })}
             </Text>
           )}
         </Group>
@@ -440,7 +437,7 @@ function NoteEditor({
 
       {note.readOnlyReason && (
         <Alert color="yellow" icon={<IconAlertTriangle size={18} />} mb="sm">
-          {READ_ONLY_TEXT[note.readOnlyReason]}
+          {t(`note.readOnly.${note.readOnlyReason}`)}
         </Alert>
       )}
 
@@ -478,25 +475,25 @@ function NoteEditor({
         title={
           <Group gap="xs">
             <IconAlertTriangle size={20} color="var(--mantine-color-orange-6)" />
-            <Text fw={600}>This note was changed somewhere else</Text>
+            <Text fw={600}>{t('note.conflict.title')}</Text>
           </Group>
         }
       >
         <Stack>
           <Text size="sm">
-            While you were editing, a newer version was saved
-            {draft.conflict?.updatedByName ? ` by ${draft.conflict.updatedByName}` : ''}
-            {draft.conflict && ` ${relativeTime(draft.conflict.updatedAt)}`}
-            {draft.conflict?.updatedByName ? '.' : ' (in another tab or on another device).'} Your
-            changes have not been saved yet. What should happen?
+            {draft.conflict &&
+              t(draft.conflict.updatedByName ? 'note.conflict.textBy' : 'note.conflict.text', {
+                name: draft.conflict.updatedByName,
+                time: relativeTime(draft.conflict.updatedAt),
+              })}
           </Text>
           <Stack gap="xs">
-            <Button onClick={draft.resolve.overwrite}>Keep my version (overwrite the other change)</Button>
+            <Button onClick={draft.resolve.overwrite}>{t('note.conflict.keepMine')}</Button>
             <Button variant="light" onClick={saveMineAsCopy} loading={createNote.isPending}>
-              Keep both (save mine as a new note)
+              {t('note.conflict.keepBoth')}
             </Button>
             <Button variant="default" color="red" onClick={draft.resolve.discard}>
-              Discard my changes
+              {t('note.conflict.discard')}
             </Button>
           </Stack>
         </Stack>
@@ -505,23 +502,24 @@ function NoteEditor({
   );
 }
 
-function SaveIndicator({ status, missing, updatedAt }: { status: SaveStatus; missing?: string; updatedAt: string }) {
-  const map: Record<SaveStatus, { label: string; color: string; icon?: React.ReactNode }> = {
-    new: { label: 'Not saved yet', color: 'dimmed' },
-    incomplete: { label: `Not saved: ${(missing ?? 'incomplete').toLowerCase()}`, color: 'orange', icon: <IconAlertTriangle size={14} /> },
-    saved: { label: 'Saved', color: 'dimmed', icon: <IconCheck size={14} /> },
-    dirty: { label: 'Unsaved', color: 'dimmed' },
-    saving: { label: 'Saving…', color: 'dimmed', icon: <IconCloudUpload size={14} /> },
-    error: { label: 'Not saved, retrying', color: 'red', icon: <IconAlertTriangle size={14} /> },
-    conflict: { label: 'Conflict', color: 'orange', icon: <IconAlertTriangle size={14} /> },
-    gone: { label: 'Not saved: note is no longer available', color: 'red', icon: <IconAlertTriangle size={14} /> },
+function SaveIndicator({ status, missing, updatedAt }: { status: SaveStatus; missing?: Missing; updatedAt: string }) {
+  const { t } = useTranslation();
+  const map: Record<SaveStatus, { color: string; icon?: React.ReactNode }> = {
+    new: { color: 'dimmed' },
+    incomplete: { color: 'orange', icon: <IconAlertTriangle size={14} /> },
+    saved: { color: 'dimmed', icon: <IconCheck size={14} /> },
+    dirty: { color: 'dimmed' },
+    saving: { color: 'dimmed', icon: <IconCloudUpload size={14} /> },
+    error: { color: 'red', icon: <IconAlertTriangle size={14} /> },
+    conflict: { color: 'orange', icon: <IconAlertTriangle size={14} /> },
+    gone: { color: 'red', icon: <IconAlertTriangle size={14} /> },
   };
   const s = map[status];
   return (
-    <Tooltip label={`Last saved ${fullDate(updatedAt)} · Ctrl+S saves now`} openDelay={400}>
+    <Tooltip label={t('note.lastSaved', { date: fullDate(updatedAt) })} openDelay={400}>
       <Group gap={4} wrap="nowrap" c={s.color} style={{ fontSize: 'var(--mantine-font-size-xs)', whiteSpace: 'nowrap' }}>
         {s.icon}
-        {s.label}
+        {status === 'incomplete' && missing ? t(`note.missing.${missing}.status`) : t(`note.status.${status}`)}
       </Group>
     </Tooltip>
   );

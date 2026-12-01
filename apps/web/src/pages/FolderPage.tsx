@@ -44,6 +44,8 @@ import {
   IconTrash,
   IconUsers,
 } from '@tabler/icons-react';
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import {
   applyNoteOrder,
   canEdit,
@@ -63,7 +65,7 @@ import { useFolderIndex, useFolderView, useNotes, usePatchNote, useUpdateFolderV
 import { useActions } from '../components/Actions';
 import { FolderMenuItems } from '../components/FolderTree';
 import { Masonry } from '../components/Masonry';
-import { StatusBar, StatusText, countLabel } from '../components/StatusBar';
+import { StatusBar, StatusText } from '../components/StatusBar';
 import { ActionIconLink, PlainLink } from '../components/links';
 import { NewNoteMenu, NoteIcon, NoteTitleLink, NoteTypeGlyph, OpenNoteMenuItem, noteOpenUrl, useOpenNote } from '../components/notes-ui';
 import { fullDate, relativeTime } from '../lib/format';
@@ -74,11 +76,12 @@ import { NOTE_DRAG_TYPE, notifyError } from '../lib/notify';
  * "Shared with me" for folders other people shared with me (their parent is not mine to see).
  */
 function FolderBackLink({ folder }: { folder: FolderDto }) {
+  const { t } = useTranslation();
   const index = useFolderIndex();
   const { data: me } = useMe();
   const parent = folder.parentId ? index.byId.get(folder.parentId) : undefined;
   const shared = folder.ownerId !== me?.id;
-  const label = `Back to ${parent?.name ?? (shared ? 'Shared with me' : 'Home')}`;
+  const label = t('folder.backTo', { name: parent?.name ?? (shared ? t('nav.shared') : t('nav.home')) });
   const props = { variant: 'subtle', color: 'gray', size: 'lg', 'aria-label': label } as const;
   const icon = <IconArrowLeft size={22} />;
   return (
@@ -123,34 +126,29 @@ function CardGrid({ minWidth, children }: { minWidth: number; children: React.Re
 }
 
 const VIEWS = [
-  { value: 'grid', label: 'Grid view', Icon: IconLayoutGrid },
-  { value: 'masonry', label: 'Masonry view', Icon: IconLayoutDashboard },
-  { value: 'compact', label: 'Compact view', Icon: IconGridDots },
-  { value: 'list', label: 'List view', Icon: IconList },
-] as const satisfies readonly { value: NoteView; label: string; Icon: unknown }[];
-
-const SORT_LABEL: Record<NoteSort, string> = {
-  updated: 'Last edited',
-  created: 'Date created',
-  title: 'Title',
-  manual: 'Custom order',
-};
+  { value: 'grid', Icon: IconLayoutGrid },
+  { value: 'masonry', Icon: IconLayoutDashboard },
+  { value: 'compact', Icon: IconGridDots },
+  { value: 'list', Icon: IconList },
+] as const satisfies readonly { value: NoteView; Icon: unknown }[];
 
 /** Status bar item showing the sort; opens the list of sorts above it. */
 function SortControl({ value, onChange }: { value: NoteSort; onChange: (sort: NoteSort) => void }) {
+  const { t } = useTranslation();
+  const label = t(`folder.sorts.${value}`);
   return (
     <Menu position="top-end" width={180}>
       <Menu.Target>
-        <UnstyledButton className="status-item" aria-label={`Sort: ${SORT_LABEL[value]}`}>
+        <UnstyledButton className="status-item" aria-label={t('folder.sortedBy', { sort: label })}>
           <IconArrowsSort size={14} />
-          {SORT_LABEL[value]}
+          {label}
         </UnstyledButton>
       </Menu.Target>
       <Menu.Dropdown>
-        <Menu.Label>Sort notes</Menu.Label>
+        <Menu.Label>{t('folder.sort')}</Menu.Label>
         {NOTE_SORTS.map((s) => (
           <Menu.Item key={s} onClick={() => onChange(s)} rightSection={s === value ? <IconCheck size={14} /> : null}>
-            {SORT_LABEL[s]}
+            {t(`folder.sorts.${s}`)}
           </Menu.Item>
         ))}
       </Menu.Dropdown>
@@ -160,18 +158,19 @@ function SortControl({ value, onChange }: { value: NoteSort; onChange: (sort: No
 
 /** Status bar item with a stepped slider for the card size (smaller cards = more per row). */
 function CardSizeControl({ value, onChange }: { value: number; onChange: (size: number) => void }) {
+  const { t } = useTranslation();
   return (
     <Popover position="top-end" width={220} shadow="md" radius="md">
       <Popover.Target>
-        <Tooltip label="Card size">
-          <UnstyledButton className="status-item" aria-label="Card size">
+        <Tooltip label={t('folder.cardSize')}>
+          <UnstyledButton className="status-item" aria-label={t('folder.cardSize')}>
             <IconAdjustmentsHorizontal size={14} />
           </UnstyledButton>
         </Tooltip>
       </Popover.Target>
       <Popover.Dropdown>
         <Text size="xs" fw={600} c="dimmed" tt="uppercase" mb="xs">
-          Card size
+          {t('folder.cardSize')}
         </Text>
         <Group gap="xs" wrap="nowrap">
           <IconGridDots size={14} color="var(--mantine-color-dimmed)" aria-hidden />
@@ -184,7 +183,7 @@ function CardSizeControl({ value, onChange }: { value: number; onChange: (size: 
             onChange={onChange}
             marks={Array.from({ length: CARD_SIZE_STEPS }, (_, i) => ({ value: i }))}
             label={null}
-            aria-label="Card size"
+            aria-label={t('folder.cardSize')}
           />
           <IconSquare size={14} color="var(--mantine-color-dimmed)" aria-hidden />
         </Group>
@@ -192,8 +191,6 @@ function CardSizeControl({ value, onChange }: { value: number; onChange: (size: 
     </Popover>
   );
 }
-
-const PERMISSION_LABEL: Record<Exclude<Permission, 'owner'>, string> = { edit: 'Can edit', view: 'View only' };
 
 /** "Shared by Alice · View only" for things shared with me; "Shared with 2" (opens dialog) for my shared things. */
 export function SharingBadge({
@@ -207,6 +204,7 @@ export function SharingBadge({
   shareCount: number;
   onManage: () => void;
 }) {
+  const { t } = useTranslation();
   if (permission !== 'owner') {
     return (
       <Badge
@@ -215,13 +213,13 @@ export function SharingBadge({
         leftSection={permission === 'edit' ? <IconPencil size={12} /> : <IconEye size={12} />}
         style={{ textTransform: 'none' }}
       >
-        Shared by {ownerName} · {PERMISSION_LABEL[permission]}
+        {t('sharing.sharedBy', { name: ownerName })} · {t(`permissions.${permission}`)}
       </Badge>
     );
   }
   if (shareCount === 0) return null;
   return (
-    <Tooltip label="Manage sharing">
+    <Tooltip label={t('sharing.manage')}>
       <Badge
         component="button"
         variant="light"
@@ -229,13 +227,14 @@ export function SharingBadge({
         style={{ textTransform: 'none', cursor: 'pointer', border: 0 }}
         onClick={onManage}
       >
-        Shared with {shareCount}
+        {t('sharing.sharedWith', { count: shareCount })}
       </Badge>
     </Tooltip>
   );
 }
 
 export function FolderPage({ folderId }: { folderId: string | null }) {
+  const { t } = useTranslation();
   const index = useFolderIndex();
   const actions = useActions();
   const { data: me } = useMe();
@@ -264,10 +263,10 @@ export function FolderPage({ folderId }: { folderId: string | null }) {
     return (
       <Center mih="50vh">
         <Stack align="center" gap="xs">
-          <Title order={3}>Folder not found</Title>
-          <Text c="dimmed">It may have been moved to the trash or is no longer shared with you.</Text>
+          <Title order={3}>{t('folder.notFound')}</Title>
+          <Text c="dimmed">{t('folder.notFoundHint')}</Text>
           <Button component={Link} to="/" variant="light">
-            Go to Home
+            {t('folder.goHome')}
           </Button>
         </Stack>
       </Center>
@@ -303,7 +302,7 @@ export function FolderPage({ folderId }: { folderId: string | null }) {
           <Center h="100%" style={{ border: '2px dashed var(--mantine-primary-color-filled)', borderRadius: 'var(--mantine-radius-md)' }}>
             <Stack align="center" gap="xs">
               <IconFileImport size={40} stroke={1.5} color="var(--mantine-primary-color-filled)" />
-              <Text fw={500}>Drop to import into "{folder?.name ?? 'Home'}"</Text>
+              <Text fw={500}>{t('folder.drop', { name: folder?.name ?? t('nav.home') })}</Text>
             </Stack>
           </Center>
         </Overlay>
@@ -314,12 +313,12 @@ export function FolderPage({ folderId }: { folderId: string | null }) {
           <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
             {folder && <FolderBackLink folder={folder} />}
             {folder && index.path(folder.id).some((f) => f.isPrivate) && (
-              <Tooltip label="Private: hidden while private folders are locked">
-                <IconLock size={22} color="var(--mantine-color-orange-6)" aria-label="Private" />
+              <Tooltip label={t('folder.privateHint')}>
+                <IconLock size={22} color="var(--mantine-color-orange-6)" aria-label={t('folder.private')} />
               </Tooltip>
             )}
             <Title order={2} style={{ overflowWrap: 'anywhere' }}>
-              {folder?.name ?? 'Home'}
+              {folder?.name ?? t('nav.home')}
             </Title>
           </Group>
           <Group gap="xs" wrap="nowrap">
@@ -327,7 +326,7 @@ export function FolderPage({ folderId }: { folderId: string | null }) {
             <Menu position="bottom-end">
               <Menu.Target>
                 {/* Same height and style as the buttons next to it. */}
-                <ActionIcon variant="default" size={36} aria-label="Folder actions">
+                <ActionIcon variant="default" size={36} aria-label={t('folders.actions')}>
                   <IconDots size={18} />
                 </ActionIcon>
               </Menu.Target>
@@ -358,16 +357,16 @@ export function FolderPage({ folderId }: { folderId: string | null }) {
       {/* Count, sort, card size and layout live in the status bar at the bottom, to leave the page to the notes. */}
       {notes.data && (
         <StatusBar>
-          <StatusText>{countLabel(notes.data.length, 'item')}</StatusText>
+          <StatusText>{t('folder.items', { count: notes.data.length })}</StatusText>
           <Group gap={2} wrap="nowrap">
             <SortControl value={sort} onChange={changeSort} />
             {view !== 'list' && <CardSizeControl value={cardSize} onChange={(size) => setFolderView({ cardSize: size })} />}
-            {VIEWS.map(({ value, label, Icon }) => (
-              <Tooltip key={value} label={label}>
+            {VIEWS.map(({ value, Icon }) => (
+              <Tooltip key={value} label={t(`folder.views.${value}`)}>
                 <UnstyledButton
                   className="status-item"
                   data-active={view === value || undefined}
-                  aria-label={label}
+                  aria-label={t(`folder.views.${value}`)}
                   aria-pressed={view === value}
                   onClick={() => setFolderView({ view: value })}
                 >
@@ -386,16 +385,15 @@ export function FolderPage({ folderId }: { folderId: string | null }) {
       ) : empty ? (
         <Paper withBorder radius="md" p="xl" ta="center" style={{ borderStyle: 'dashed' }}>
           <Stack align="center" gap="sm">
-            <Text fw={500}>{folder ? 'This folder is empty' : 'Nothing here yet'}</Text>
+            <Text fw={500}>{folder ? t('folder.empty') : t('folder.emptyHome')}</Text>
             {editable && (
               <>
                 <Text size="sm" c="dimmed" maw={440}>
-                  Create a note of any type: markdown, link, checklist, mind map, plain text or code. Notes of different
-                  types can live together in the same folder. You can also drop files here to import them.
+                  {t('folder.emptyHint')}
                 </Text>
                 <Group gap="xs">
                   <Button variant="default" leftSection={<IconFileImport size={16} />} onClick={() => actions.importInto(folderId)}>
-                    Import…
+                    {t('common.import')}
                   </Button>
                   <NewNoteMenu folderId={folderId} />
                 </Group>
@@ -571,6 +569,7 @@ function NoteSlot({ children, ...props }: SlotProps & { children: ReactNode }) {
 }
 
 function NoteMenu({ note }: { note: NoteSummaryDto }) {
+  const { t } = useTranslation();
   const actions = useActions();
   const patch = usePatchNote();
   const editable = canEdit(note.permission);
@@ -579,7 +578,7 @@ function NoteMenu({ note }: { note: NoteSummaryDto }) {
   return (
     <Menu position="bottom-end" withinPortal>
       <Menu.Target>
-        <ActionIcon variant="subtle" color="gray" size="md" aria-label="Note actions" onClick={(e) => e.stopPropagation()}>
+        <ActionIcon variant="subtle" color="gray" size="md" aria-label={t('notes.actions')} onClick={(e) => e.stopPropagation()}>
           <IconDots size={16} />
         </ActionIcon>
       </Menu.Target>
@@ -590,7 +589,7 @@ function NoteMenu({ note }: { note: NoteSummaryDto }) {
             leftSection={<IconShare size={16} />}
             onClick={() => actions.share({ kind: 'note', id: note.id, name: displayTitle(note) })}
           >
-            Share…
+            {t('common.share')}
           </Menu.Item>
         )}
         {editable && (
@@ -599,10 +598,10 @@ function NoteMenu({ note }: { note: NoteSummaryDto }) {
               leftSection={note.pinned ? <IconPinnedOff size={16} /> : <IconPin size={16} />}
               onClick={() => patch.mutate({ id: note.id, pinned: !note.pinned }, { onError: notifyError })}
             >
-              {note.pinned ? 'Unpin' : 'Pin to top'}
+              {note.pinned ? t('notes.unpin') : t('notes.pin')}
             </Menu.Item>
             <Menu.Item leftSection={<IconArrowsMove size={16} />} onClick={() => actions.moveNote(note)}>
-              Move to…
+              {t('common.moveTo')}
             </Menu.Item>
           </>
         )}
@@ -610,7 +609,7 @@ function NoteMenu({ note }: { note: NoteSummaryDto }) {
           <>
             <Menu.Divider />
             <Menu.Item color="red" leftSection={<IconTrash size={16} />} onClick={() => actions.trashNote(note)}>
-              Move to trash
+              {t('common.moveToTrash')}
             </Menu.Item>
           </>
         )}
@@ -619,23 +618,24 @@ function NoteMenu({ note }: { note: NoteSummaryDto }) {
   );
 }
 
-const editedLine = (note: NoteSummaryDto) =>
-  `Edited ${relativeTime(note.updatedAt)}${note.updatedByName ? ` by ${note.updatedByName}` : ''}`;
+const editedLine = (t: TFunction, note: NoteSummaryDto) =>
+  t(note.updatedByName ? 'notes.editedBy' : 'notes.edited', { time: relativeTime(note.updatedAt), name: note.updatedByName });
 
 function NoteFlags({ note }: { note: NoteSummaryDto }) {
+  const { t } = useTranslation();
   return (
     <>
       {note.shareCount > 0 && (
-        <Tooltip label={`Shared with ${note.shareCount}`}>
-          <IconUsers size={14} color="var(--mantine-color-dimmed)" aria-label="Shared" />
+        <Tooltip label={t('sharing.sharedWith', { count: note.shareCount })}>
+          <IconUsers size={14} color="var(--mantine-color-dimmed)" aria-label={t('sharing.shared')} />
         </Tooltip>
       )}
       {note.permission === 'view' && (
-        <Tooltip label="View only">
-          <IconEye size={14} color="var(--mantine-color-dimmed)" aria-label="View only" />
+        <Tooltip label={t('permissions.view')}>
+          <IconEye size={14} color="var(--mantine-color-dimmed)" aria-label={t('permissions.view')} />
         </Tooltip>
       )}
-      {note.pinned && <IconPin size={14} color="var(--mantine-color-dimmed)" aria-label="Pinned" />}
+      {note.pinned && <IconPin size={14} color="var(--mantine-color-dimmed)" aria-label={t('notes.pinned')} />}
     </>
   );
 }
@@ -645,6 +645,7 @@ function NoteFlags({ note }: { note: NoteSummaryDto }) {
  * height their content needs (longer text, the preview image at its own shape).
  */
 function NoteCard({ note, masonry = false }: { note: NoteSummaryDto; masonry?: boolean }) {
+  const { t } = useTranslation();
   const openNote = useOpenNote();
   const open = () => openNote(note);
   const type = getClientNoteType(note.type);
@@ -701,7 +702,7 @@ function NoteCard({ note, masonry = false }: { note: NoteSummaryDto; masonry?: b
         <NoteTypeGlyph type={note.type} />
         <Tooltip label={fullDate(note.updatedAt)} openDelay={400}>
           <Text size="xs" c="dimmed" ta="right" truncate="end">
-            {editedLine(note)}
+            {editedLine(t, note)}
           </Text>
         </Tooltip>
       </Group>
@@ -749,6 +750,7 @@ function CompactNoteCard({ note }: { note: NoteSummaryDto }) {
 }
 
 function NoteRow({ note, first }: { note: NoteSummaryDto; first: boolean }) {
+  const { t } = useTranslation();
   const openNote = useOpenNote();
   return (
     <Group
@@ -783,7 +785,7 @@ function NoteRow({ note, first }: { note: NoteSummaryDto; first: boolean }) {
       <Group gap={6} wrap="nowrap" visibleFrom="xs">
         <NoteTypeGlyph type={note.type} />
         <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
-          {editedLine(note)}
+          {editedLine(t, note)}
         </Text>
       </Group>
       <NoteMenu note={note} />

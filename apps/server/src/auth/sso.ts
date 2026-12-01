@@ -1,6 +1,6 @@
 import * as oidc from 'openid-client';
 import type { FastifyBaseLogger } from 'fastify';
-import type { SsoProvider, SsoProviderDto } from '@notes/shared';
+import type { ErrorCode, ErrorInfo, ErrorParams, SsoProvider, SsoProviderDto } from '@notes/shared';
 import type { AppConfig, GithubConfig, OidcConfig } from '../config';
 
 /** Who signed in at the provider. */
@@ -27,7 +27,15 @@ export interface PendingSignIn {
   expires: number;
 }
 
-export class SsoError extends Error {}
+export class SsoError extends Error {
+  /** For translating; unset when the message comes from the provider. */
+  readonly info?: ErrorInfo;
+
+  constructor(message: string, code?: ErrorCode, params?: ErrorParams) {
+    super(message);
+    this.info = code && { code, params };
+  }
+}
 
 const PENDING_MS = 10 * 60 * 1000;
 const PENDING_MAX = 1000;
@@ -111,7 +119,9 @@ export class SsoService {
   async finish(pending: PendingSignIn, state: string, query: URLSearchParams): Promise<ExternalIdentity> {
     const error = query.get('error');
     if (error) {
-      throw new SsoError(error === 'access_denied' ? 'Sign-in was cancelled' : query.get('error_description') || `Sign-in failed (${error})`);
+      if (error === 'access_denied') throw new SsoError('Sign-in was cancelled', 'sso_cancelled');
+      const description = query.get('error_description');
+      throw description ? new SsoError(description) : new SsoError(`Sign-in failed (${error})`, 'sso_failed_reason', { reason: error });
     }
     return pending.provider === 'oidc' ? this.finishOidc(pending, state, query) : this.finishGithub(pending, query);
   }
@@ -124,7 +134,7 @@ export class SsoService {
     this.oidcConfig ??= discover(c, this.log).catch((err) => {
       this.oidcConfig = undefined;
       this.log.error({ err, issuer: c.issuer }, 'OIDC discovery failed');
-      throw new SsoError(`${c.name} is not reachable right now`);
+      throw new SsoError(`${c.name} is not reachable right now`, 'sso_unreachable', { name: c.name });
     });
     return this.oidcConfig;
   }
@@ -143,7 +153,8 @@ export class SsoService {
       });
     } catch (err) {
       this.log.warn({ err }, 'OIDC code exchange failed');
-      throw new SsoError(`${this.config.oidc!.name} sign-in failed`);
+      const { name } = this.config.oidc!;
+      throw new SsoError(`${name} sign-in failed`, 'sso_provider_failed', { name });
     }
     const claims = tokens.claims()!;
     let info: Record<string, unknown> = { ...claims };
@@ -176,7 +187,7 @@ export class SsoService {
   private async finishGithub(pending: PendingSignIn, query: URLSearchParams): Promise<ExternalIdentity> {
     const gh = this.github();
     const code = query.get('code');
-    if (!code) throw new SsoError('GitHub sign-in failed (no code)');
+    if (!code) throw new SsoError('GitHub sign-in failed (no code)', 'sso_provider_failed', { name: 'GitHub' });
     const tokenRes = await fetch(new URL('/login/oauth/access_token', gh.webUrl), {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -189,13 +200,15 @@ export class SsoService {
       }),
       signal: AbortSignal.timeout(HTTP_TIMEOUT),
     }).catch(() => {
-      throw new SsoError('GitHub is not reachable right now');
+      throw new SsoError('GitHub is not reachable right now', 'sso_unreachable', { name: 'GitHub' });
     });
     // GitHub reports errors with HTTP 200 and an `error` field.
     const token = (await tokenRes.json().catch(() => ({}))) as { access_token?: string; error?: string; error_description?: string };
     if (!tokenRes.ok || !token.access_token) {
       this.log.warn({ status: tokenRes.status, error: token.error }, 'GitHub code exchange failed');
-      throw new SsoError(token.error_description || 'GitHub sign-in failed');
+      throw token.error_description
+        ? new SsoError(token.error_description)
+        : new SsoError('GitHub sign-in failed', 'sso_provider_failed', { name: 'GitHub' });
     }
     const userRes = await fetch(new URL('/user', gh.apiUrl), {
       headers: {
@@ -206,10 +219,12 @@ export class SsoService {
       },
       signal: AbortSignal.timeout(HTTP_TIMEOUT),
     }).catch(() => {
-      throw new SsoError('GitHub is not reachable right now');
+      throw new SsoError('GitHub is not reachable right now', 'sso_unreachable', { name: 'GitHub' });
     });
     const user = (await userRes.json().catch(() => ({}))) as { id?: number; login?: string; name?: string | null };
-    if (!userRes.ok || typeof user.id !== 'number' || !user.login) throw new SsoError('Could not read the GitHub account');
+    if (!userRes.ok || typeof user.id !== 'number' || !user.login) {
+      throw new SsoError('Could not read the GitHub account', 'sso_account_unreadable', { name: 'GitHub' });
+    }
     return {
       provider: 'github',
       subject: String(user.id),

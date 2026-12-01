@@ -16,7 +16,8 @@ import {
 } from '@mantine/core';
 import { IconCheck, IconColorPicker, IconFileUnknown, IconSearch } from '@tabler/icons-react';
 import type { NoteDto } from '@notes/shared';
-import { getClientNoteType } from '@notes/note-types/client';
+import { useTranslation } from 'react-i18next';
+import { getClientNoteType, noteTypeLabel } from '@notes/note-types/client';
 import { usePatchNote } from '../data';
 import { NOTE_COLORS, NOTE_ICONS, readableOn } from '../lib/note-icons';
 import { notifyError } from '../lib/notify';
@@ -26,6 +27,7 @@ const SIZE = 32;
 
 /** The note's icon next to its title; click to choose an icon and a background colour. */
 export function NoteIconPicker({ note, readOnly }: { note: NoteDto; readOnly: boolean }) {
+  const { t } = useTranslation();
   const patch = usePatchNote();
   const [query, setQuery] = useState('');
   const [customOpen, setCustomOpen] = useState(false);
@@ -39,10 +41,17 @@ export function NoteIconPicker({ note, readOnly }: { note: NoteDto; readOnly: bo
   const type = getClientNoteType(note.type);
   const defaultImage = type?.defaultIconImage?.(note.meta);
   const DefaultGlyph = type?.icon ?? IconFileUnknown;
-  const defaultLabel = defaultImage ? 'Website icon' : `${type?.def.label ?? 'Note'} icon`;
+  const defaultLabel = defaultImage
+    ? t('iconPicker.websiteIcon')
+    : type
+      ? t('iconPicker.typeIcon', { type: noteTypeLabel(note.type) })
+      : t('iconPicker.noteIcon');
   const isCustomColor = note.color !== null && !NOTE_COLORS.includes(note.color);
   const q = query.trim().toLowerCase();
-  const icons = q ? NOTE_ICONS.filter((i) => i.words.includes(q)) : NOTE_ICONS;
+  // Each icon's text is its name, then more words to find it by: "star, favourite, favorite".
+  const icons = NOTE_ICONS.map(({ key, Icon }) => ({ key, Icon, words: t(`icons.${key}`) }))
+    .filter((i) => i.words.toLowerCase().includes(q))
+    .map((i) => ({ ...i, name: i.words.split(',')[0]! }));
 
   return (
     <Popover
@@ -57,8 +66,8 @@ export function NoteIconPicker({ note, readOnly }: { note: NoteDto; readOnly: bo
     >
       <Popover.Target>
         <UnstyledButton
-          aria-label="Change icon and colour"
-          title="Change icon and colour"
+          aria-label={t('iconPicker.change')}
+          title={t('iconPicker.change')}
           style={{ borderRadius: 'var(--mantine-radius-md)', flexShrink: 0, lineHeight: 0 }}
         >
           <NoteIcon note={note} size={SIZE} />
@@ -66,7 +75,7 @@ export function NoteIconPicker({ note, readOnly }: { note: NoteDto; readOnly: bo
       </Popover.Target>
       <Popover.Dropdown p="sm">
         <Stack gap="xs">
-          <SectionHeader label="Colour" resetLabel="Default" onReset={note.color ? () => set({ color: null }) : undefined} />
+          <SectionHeader label={t('iconPicker.colour')} resetLabel={t('iconPicker.default')} onReset={note.color ? () => set({ color: null }) : undefined} />
           <Group gap={6}>
             {NOTE_COLORS.map((c) => (
               <ColorSwatch
@@ -75,7 +84,7 @@ export function NoteIconPicker({ note, readOnly }: { note: NoteDto; readOnly: bo
                 type="button"
                 color={c}
                 size={24}
-                aria-label={`Colour ${c}`}
+                aria-label={t('iconPicker.colourName', { colour: c })}
                 aria-pressed={note.color === c}
                 style={{ cursor: 'pointer', color: readableOn(c) }}
                 onClick={() => set({ color: c })}
@@ -89,7 +98,7 @@ export function NoteIconPicker({ note, readOnly }: { note: NoteDto; readOnly: bo
                 type="button"
                 color={note.color!}
                 size={24}
-                aria-label="Custom colour"
+                aria-label={t('iconPicker.customColour')}
                 aria-pressed
                 style={{ cursor: 'pointer', color: readableOn(note.color!) }}
                 onClick={() => setCustomOpen((o) => !o)}
@@ -97,12 +106,12 @@ export function NoteIconPicker({ note, readOnly }: { note: NoteDto; readOnly: bo
                 <IconCheck size={14} stroke={2.5} />
               </ColorSwatch>
             ) : (
-              <Tooltip label="Custom colour" openDelay={300}>
+              <Tooltip label={t('iconPicker.customColour')} openDelay={300}>
                 <ActionIcon
                   variant={customOpen ? 'light' : 'default'}
                   size={24}
                   radius="xl"
-                  aria-label="Custom colour"
+                  aria-label={t('iconPicker.customColour')}
                   onClick={() => setCustomOpen((o) => !o)}
                 >
                   <IconColorPicker size={14} />
@@ -122,14 +131,14 @@ export function NoteIconPicker({ note, readOnly }: { note: NoteDto; readOnly: bo
           )}
 
           <SectionHeader
-            label="Icon"
-            resetLabel={defaultImage ? 'Use website icon' : 'Default'}
+            label={t('iconPicker.icon')}
+            resetLabel={defaultImage ? t('iconPicker.useWebsiteIcon') : t('iconPicker.default')}
             onReset={note.icon ? () => set({ icon: null }) : undefined}
           />
           <TextInput
             size="xs"
-            placeholder="Search icons"
-            aria-label="Search icons"
+            placeholder={t('iconPicker.search')}
+            aria-label={t('iconPicker.search')}
             leftSection={<IconSearch size={14} />}
             value={query}
             onChange={(e) => setQuery(e.currentTarget.value)}
@@ -153,14 +162,14 @@ export function NoteIconPicker({ note, readOnly }: { note: NoteDto; readOnly: bo
                   )}
                 </ActionIcon>
               )}
-              {icons.map(({ key, Icon }) => (
+              {icons.map(({ key, Icon, name }) => (
                 <ActionIcon
                   key={key}
                   variant={note.icon === key ? 'light' : 'subtle'}
                   color={note.icon === key ? undefined : 'gray'}
                   size={30}
-                  aria-label={key}
-                  title={key.replace(/-/g, ' ')}
+                  aria-label={name}
+                  title={name}
                   aria-pressed={note.icon === key}
                   onClick={() => set({ icon: key })}
                 >
@@ -170,7 +179,7 @@ export function NoteIconPicker({ note, readOnly }: { note: NoteDto; readOnly: bo
             </SimpleGrid>
             {icons.length === 0 && (
               <Text size="xs" c="dimmed" ta="center" py="sm">
-                No icons match "{query.trim()}"
+                {t('iconPicker.noMatch', { query: query.trim() })}
               </Text>
             )}
           </ScrollArea.Autosize>

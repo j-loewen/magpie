@@ -20,7 +20,9 @@ import {
   Tooltip,
 } from '@mantine/core';
 import { IconAlertTriangle, IconChevronDown, IconExternalLink, IconLink, IconRefresh } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
 import type { NoteEditorProps } from '../editor-kit/types';
+import { translateError } from '../i18n';
 import { parseHttpUrl, type LinkContent } from './index';
 import { Favicon, hostOf, linkMeta, PageFacts } from './Card';
 import { cleanUrl } from './clean-url';
@@ -38,6 +40,7 @@ export default function LinkEditor(props: NoteEditorProps<LinkContent>) {
 
 /** View mode: the page to visit first, then its preview and the user's own notes. */
 function LinkView({ value, meta, refreshMeta, viewMode }: NoteEditorProps<LinkContent>) {
+  const { t } = useTranslation();
   const m = linkMeta(meta);
   const valid = parseHttpUrl(value.url);
   return (
@@ -52,7 +55,7 @@ function LinkView({ value, meta, refreshMeta, viewMode }: NoteEditorProps<LinkCo
         </Group>
       ) : (
         <Text c="dimmed" fs="italic">
-          No web address.
+          {t('noteTypes.link.noAddress')}
         </Text>
       )}
       {/* Fetching the page again changes no content, so it is offered in view mode too. */}
@@ -60,7 +63,7 @@ function LinkView({ value, meta, refreshMeta, viewMode }: NoteEditorProps<LinkCo
       {value.description.trim() && (
         <Box>
           <Text size="sm" fw={500} mb={4}>
-            Your notes
+            {t('noteTypes.link.notes')}
           </Text>
           <Text size="sm" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
             {value.description}
@@ -73,6 +76,7 @@ function LinkView({ value, meta, refreshMeta, viewMode }: NoteEditorProps<LinkCo
 }
 
 function LinkEdit({ value, onChange, readOnly, meta, refreshMeta }: NoteEditorProps<LinkContent>) {
+  const { t } = useTranslation();
   const m = linkMeta(meta);
   const valid = parseHttpUrl(value.url);
   const showInvalid = value.url.trim() !== '' && !valid;
@@ -90,19 +94,19 @@ function LinkEdit({ value, onChange, readOnly, meta, refreshMeta }: NoteEditorPr
       <Group gap="xs" align="flex-start" wrap="nowrap">
         <TextInput
           style={{ flex: 1 }}
-          label="Web address"
-          placeholder="https://example.com/article"
+          label={t('noteTypes.link.address')}
+          placeholder={t('noteTypes.link.addressPlaceholder')}
           leftSection={<IconLink size={16} />}
           readOnly={readOnly}
           autoFocus={!readOnly && value.url === ''}
           // Dialogs move focus to the element marked with data-autofocus.
           data-autofocus={(!readOnly && value.url === '') || undefined}
           value={value.url}
-          error={showInvalid && 'Enter a full web address, like https://example.com'}
+          error={showInvalid && t('noteTypes.link.invalid')}
           description={
             cleaned && cleaned.to === value.url ? (
               <>
-                Tracking removed from the link ·{' '}
+                {t('noteTypes.link.trackingRemoved')} ·{' '}
                 <Anchor
                   component="button"
                   type="button"
@@ -113,7 +117,7 @@ function LinkEdit({ value, onChange, readOnly, meta, refreshMeta }: NoteEditorPr
                     onChange({ ...value, url: cleaned.from });
                   }}
                 >
-                  Undo
+                  {t('common.undo')}
                 </Anchor>
               </>
             ) : undefined
@@ -138,8 +142,8 @@ function LinkEdit({ value, onChange, readOnly, meta, refreshMeta }: NoteEditorPr
       {valid && <Preview meta={m} url={valid.toString()} onRefresh={readOnly ? undefined : refreshMeta} />}
 
       <Textarea
-        label="Your notes"
-        placeholder={readOnly ? '' : 'Why is this link interesting?'}
+        label={t('noteTypes.link.notes')}
+        placeholder={readOnly ? '' : t('noteTypes.link.notesPlaceholder')}
         autosize
         minRows={4}
         readOnly={readOnly}
@@ -154,8 +158,9 @@ function LinkEdit({ value, onChange, readOnly, meta, refreshMeta }: NoteEditorPr
 
 /** Opens the page in a new tab (disabled while there is no valid address). */
 function OpenPageButton({ url, mt }: { url?: string; mt?: number }) {
+  const { t } = useTranslation();
   return (
-    <Tooltip label="Open in new tab">
+    <Tooltip label={t('noteTypes.link.open')}>
       <ActionIcon
         component="a"
         href={url}
@@ -165,7 +170,7 @@ function OpenPageButton({ url, mt }: { url?: string; mt?: number }) {
         mt={mt}
         variant="light"
         disabled={!url}
-        aria-label="Open link in new tab"
+        aria-label={t('noteTypes.link.openLabel')}
       >
         <IconExternalLink size={18} />
       </ActionIcon>
@@ -174,6 +179,7 @@ function OpenPageButton({ url, mt }: { url?: string; mt?: number }) {
 }
 
 function Preview({ meta, url, onRefresh }: { meta: ReturnType<typeof linkMeta>; url: string; onRefresh?: () => void }) {
+  const { t } = useTranslation();
   // The URL was just edited and is not saved/fetched yet.
   const stale = meta && meta.url !== url && meta.status !== 'disabled';
   if (!meta || stale || meta.status === 'pending' && !meta.title) {
@@ -186,7 +192,7 @@ function Preview({ meta, url, onRefresh }: { meta: ReturnType<typeof linkMeta>; 
             <Skeleton h={16} w="80%" />
             <Skeleton h={12} w="95%" />
             <Text size="xs" c="dimmed">
-              Fetching page information…
+              {t('noteTypes.link.fetching')}
             </Text>
           </Stack>
         </Group>
@@ -196,17 +202,17 @@ function Preview({ meta, url, onRefresh }: { meta: ReturnType<typeof linkMeta>; 
   if (meta.status === 'disabled') {
     return (
       <Text size="sm" c="dimmed">
-        Link previews are turned off on this server.
+        {t('noteTypes.link.disabled')}
       </Text>
     );
   }
   if (meta.status === 'error') {
     return (
-      <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title="Could not fetch page information">
-        <Text size="sm">{meta.error}</Text>
+      <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title={t('noteTypes.link.failed')}>
+        <Text size="sm">{translateError(meta.errorInfo, meta.error)}</Text>
         {onRefresh && (
           <Button size="xs" variant="light" color="yellow" mt="xs" leftSection={<IconRefresh size={14} />} onClick={onRefresh}>
-            Try again
+            {t('common.tryAgain')}
           </Button>
         )}
       </Alert>
@@ -251,7 +257,7 @@ function Preview({ meta, url, onRefresh }: { meta: ReturnType<typeof linkMeta>; 
             <Group gap={6} wrap="nowrap" align="flex-start">
               <IconAlertTriangle size={14} color="var(--mantine-color-yellow-filled)" style={{ flex: '0 0 auto', marginTop: 2 }} />
               <Text size="xs" c="dimmed">
-                Page information may be incomplete: {meta.error}
+                {t('noteTypes.link.incomplete', { error: translateError(meta.errorInfo, meta.error) })}
               </Text>
             </Group>
           )}
@@ -260,8 +266,8 @@ function Preview({ meta, url, onRefresh }: { meta: ReturnType<typeof linkMeta>; 
               {shown}
             </Text>
             {onRefresh && (
-              <Tooltip label={meta.status === 'pending' ? 'Refreshing…' : 'Fetch page information again'}>
-                <ActionIcon variant="subtle" color="gray" size="sm" onClick={onRefresh} loading={meta.status === 'pending'} aria-label="Refresh page information">
+              <Tooltip label={meta.status === 'pending' ? t('noteTypes.link.refreshing') : t('noteTypes.link.refresh')}>
+                <ActionIcon variant="subtle" color="gray" size="sm" onClick={onRefresh} loading={meta.status === 'pending'} aria-label={t('noteTypes.link.refresh')}>
                   <IconRefresh size={14} />
                 </ActionIcon>
               </Tooltip>
@@ -295,6 +301,7 @@ function flatten(obj: Obj, prefix = '', out: [string, string][] = [], depth = 0)
 }
 
 function StructuredData({ items }: { items: unknown[] }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [raw, setRaw] = useState(false);
   const objects = items.filter((i): i is Obj => typeof i === 'object' && i !== null);
@@ -305,11 +312,11 @@ function StructuredData({ items }: { items: unknown[] }) {
       <Group justify="space-between" style={{ cursor: 'pointer' }} onClick={() => setOpen((o) => !o)}>
         <Group gap="xs">
           <Text size="sm" fw={500}>
-            Structured data
+            {t('noteTypes.link.data')}
           </Text>
-          {types.slice(0, 6).map((t) => (
-            <Badge key={t} size="sm" variant="light">
-              {t}
+          {types.slice(0, 6).map((type) => (
+            <Badge key={type} size="sm" variant="light">
+              {type}
             </Badge>
           ))}
         </Group>
@@ -327,7 +334,7 @@ function StructuredData({ items }: { items: unknown[] }) {
               return (
                 <Box key={i}>
                   <Badge size="sm" variant="outline" mb={4}>
-                    {[o['@type']].flat().map(String).join(', ') || 'Item'}
+                    {[o['@type']].flat().map(String).join(', ') || t('noteTypes.link.dataItem')}
                   </Badge>
                   {rows.length > 0 && (
                     <Table withRowBorders={false} verticalSpacing={2} fz="xs">
@@ -348,7 +355,7 @@ function StructuredData({ items }: { items: unknown[] }) {
             })
           )}
           <Anchor component="button" size="xs" onClick={() => setRaw((r) => !r)} w="fit-content">
-            {raw ? 'Show as table' : 'Show raw JSON'}
+            {raw ? t('noteTypes.link.showTable') : t('noteTypes.link.showJson')}
           </Anchor>
         </Stack>
       </Collapse>

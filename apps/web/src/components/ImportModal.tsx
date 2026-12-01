@@ -17,9 +17,12 @@ import {
   ThemeIcon,
 } from '@mantine/core';
 import { IconAlertTriangle, IconCheck, IconFileImport, IconUpload, IconX } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
 import { IMPORT_MAX_BYTES, type ImportResultDto } from '@notes/shared';
+import { translateError } from '@notes/note-types/client';
 import { errorMessage } from '../api';
 import { useFolderIndex, useImport } from '../data';
+import { fileSize } from '../lib/format';
 
 export interface ImportTarget {
   folderId: string | null;
@@ -33,10 +36,8 @@ interface Outcome {
   error?: string;
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const megabytes = (bytes: number) => `${Math.round(bytes / 1024 / 1024)} MB`;
-
 export function ImportModal({ target, onClose }: { target: ImportTarget | null; onClose: () => void }) {
+  const { t } = useTranslation();
   const index = useFolderIndex();
   const navigate = useNavigate();
   const importFile = useImport();
@@ -53,7 +54,7 @@ export function ImportModal({ target, onClose }: { target: ImportTarget | null; 
     setRunning(null);
   }, [target]);
 
-  const folderName = target?.folderId ? (index.byId.get(target.folderId)?.name ?? 'folder') : 'Home';
+  const folderName = target?.folderId ? (index.byId.get(target.folderId)?.name ?? t('import.folder')) : t('nav.home');
   const addFiles = (more: File[]) =>
     setFiles((current) => [...current, ...more.filter((f) => !current.some((c) => c.name === f.name && c.size === f.size))]);
   const tooBig = files.filter((f) => f.size > IMPORT_MAX_BYTES);
@@ -84,7 +85,7 @@ export function ImportModal({ target, onClose }: { target: ImportTarget | null; 
   const firstFolder = outcomes?.find((o) => o.result?.folderId)?.result?.folderId;
 
   return (
-    <Modal opened={opened} onClose={busy ? () => {} : onClose} title={`Import into "${folderName}"`} size="lg" closeOnClickOutside={!busy}>
+    <Modal opened={opened} onClose={busy ? () => {} : onClose} title={t('import.title', { name: folderName })} size="lg" closeOnClickOutside={!busy}>
       {outcomes ? (
         <Stack>
           {outcomes.map((o) => (
@@ -105,20 +106,20 @@ export function ImportModal({ target, onClose }: { target: ImportTarget | null; 
                     o.result && (
                       <>
                         <Text size="sm" c="dimmed">
-                          {plural(o.result.notes, 'note')}
-                          {o.result.folders > 0 && `, ${plural(o.result.folders, 'folder')}`}
-                          {o.result.skippedCount > 0 && ` · ${o.result.skippedCount} skipped`}
+                          {t('import.notes', { count: o.result.notes })}
+                          {o.result.folders > 0 && `, ${t('import.folders', { count: o.result.folders })}`}
+                          {o.result.skippedCount > 0 && ` · ${t('import.skipped', { count: o.result.skippedCount })}`}
                         </Text>
                         {o.result.skipped.length > 0 && (
                           <ScrollArea.Autosize mah={140}>
                             <List size="xs" c="dimmed" spacing={2}>
                               {o.result.skipped.map((s, i) => (
                                 <List.Item key={i} style={{ overflowWrap: 'anywhere' }}>
-                                  {s.name}: {s.reason}
+                                  {s.name}: {translateError(s.info, s.reason)}
                                 </List.Item>
                               ))}
                               {o.result.skippedCount > o.result.skipped.length && (
-                                <List.Item>… and {o.result.skippedCount - o.result.skipped.length} more</List.Item>
+                                <List.Item>{t('import.more', { count: o.result.skippedCount - o.result.skipped.length })}</List.Item>
                               )}
                             </List>
                           </ScrollArea.Autosize>
@@ -132,7 +133,7 @@ export function ImportModal({ target, onClose }: { target: ImportTarget | null; 
           ))}
           {previews && outcomes.some((o) => o.result?.notes) && (
             <Text size="xs" c="dimmed">
-              Page previews for imported links are fetched in the background.
+              {t('import.previewsPending')}
             </Text>
           )}
           <Group justify="flex-end">
@@ -144,10 +145,10 @@ export function ImportModal({ target, onClose }: { target: ImportTarget | null; 
                   void navigate({ to: '/f/$folderId', params: { folderId: firstFolder } });
                 }}
               >
-                Open imported folder
+                {t('import.openFolder')}
               </Button>
             )}
-            <Button onClick={onClose}>Done</Button>
+            <Button onClick={onClose}>{t('common.done')}</Button>
           </Group>
         </Stack>
       ) : (
@@ -171,11 +172,11 @@ export function ImportModal({ target, onClose }: { target: ImportTarget | null; 
           >
             <Stack align="center" gap="xs">
               <IconUpload size={32} stroke={1.5} color="var(--mantine-color-dimmed)" />
-              <Text size="sm">Drop files here, or</Text>
+              <Text size="sm">{t('import.drop')}</Text>
               <FileButton multiple onChange={addFiles} disabled={busy}>
                 {(props) => (
                   <Button {...props} variant="light" size="xs">
-                    Choose files
+                    {t('import.choose')}
                   </Button>
                 )}
               </FileButton>
@@ -184,13 +185,13 @@ export function ImportModal({ target, onClose }: { target: ImportTarget | null; 
 
           <Stack gap={2}>
             <Text size="xs" c="dimmed">
-              You can import:
+              {t('import.formats.title')}
             </Text>
             <List size="xs" c="dimmed" spacing={2}>
-              <List.Item>Exports from this app (.zip): folders and notes are restored exactly</List.Item>
-              <List.Item>Browser bookmarks (.html) from Chrome, Firefox, Edge or Safari: become link notes</List.Item>
-              <List.Item>Markdown, text and code files, or a .zip of them (e.g. from another notes app): folders are kept</List.Item>
-              <List.Item>Mind maps from OPML or FreeMind (.opml, .mm), and shortcuts (.url, .webloc)</List.Item>
+              <List.Item>{t('import.formats.export')}</List.Item>
+              <List.Item>{t('import.formats.bookmarks')}</List.Item>
+              <List.Item>{t('import.formats.files')}</List.Item>
+              <List.Item>{t('import.formats.other')}</List.Item>
             </List>
           </Stack>
 
@@ -203,14 +204,14 @@ export function ImportModal({ target, onClose }: { target: ImportTarget | null; 
                     {f.name}
                   </Text>
                   <Text size="xs" c={f.size > IMPORT_MAX_BYTES ? 'red' : 'dimmed'}>
-                    {f.size < 1024 * 1024 ? `${Math.max(1, Math.round(f.size / 1024))} KB` : megabytes(f.size)}
+                    {fileSize(f.size, 0)}
                   </Text>
                   <ActionIcon
                     variant="subtle"
                     color="gray"
                     size="sm"
                     disabled={busy}
-                    aria-label={`Remove ${f.name}`}
+                    aria-label={t('import.removeFile', { name: f.name })}
                     onClick={() => setFiles(files.filter((x) => x !== f))}
                   >
                     <IconX size={14} />
@@ -221,23 +222,23 @@ export function ImportModal({ target, onClose }: { target: ImportTarget | null; 
           )}
           {tooBig.length > 0 && (
             <Alert color="red" icon={<IconAlertTriangle size={18} />}>
-              Files larger than {megabytes(IMPORT_MAX_BYTES)} cannot be imported.
+              {t('import.tooBig', { size: fileSize(IMPORT_MAX_BYTES, 0) })}
             </Alert>
           )}
 
           <Checkbox
-            label="Fetch page previews for imported links"
-            description="Turn off for large bookmark collections if you don't need images and descriptions."
+            label={t('import.previews')}
+            description={t('import.previewsHint')}
             checked={previews}
             disabled={busy}
             onChange={(e) => setPreviews(e.currentTarget.checked)}
           />
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose} disabled={busy}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button onClick={() => void start()} loading={busy} disabled={files.length === 0 || tooBig.length > 0}>
-              Import {files.length > 1 ? `${files.length} files` : ''}
+              {files.length > 1 ? t('import.submitFiles', { count: files.length }) : t('import.submit')}
             </Button>
           </Group>
         </Stack>

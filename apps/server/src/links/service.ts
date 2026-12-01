@@ -1,6 +1,6 @@
 import { eq, inArray } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
-import type { LinkMetaDto } from '@notes/shared';
+import type { ErrorInfo, LinkMetaDto } from '@notes/shared';
 import { parseHttpUrl, type LinkContent } from '@notes/note-types';
 import type { AppConfig } from '../config';
 import type { Db } from '../db';
@@ -50,6 +50,7 @@ export function toLinkMetaDto(row: LinkMetaRow): LinkMetaDto {
     faviconUrl: fileUrl(row.faviconFileId),
     jsonLd: row.jsonLd ?? undefined,
     error: row.error ?? undefined,
+    errorInfo: row.errorInfo ?? undefined,
     fetchedAt: row.fetchedAt?.toISOString(),
   };
 }
@@ -286,7 +287,7 @@ export class LinkPreviews {
     if (!this.config.linkPreviews) return undefined;
     const row = this.row(noteId);
     if (row && row.url === url) {
-      this.db.update(linkMeta).set({ status: 'pending', error: null }).where(eq(linkMeta.noteId, noteId)).run();
+      this.db.update(linkMeta).set({ status: 'pending', error: null, errorInfo: null }).where(eq(linkMeta.noteId, noteId)).run();
     } else {
       if (row) this.clear(noteId, row);
       this.db.insert(linkMeta).values({ noteId, url, status: 'pending' }).run();
@@ -352,7 +353,7 @@ export class LinkPreviews {
    * site name and (if the site serves it) the favicon, with `error` saying why the rest is
    * missing. False if the note changed or went away meanwhile (then nothing is written).
    */
-  private async saveFromAddress(noteId: string, url: string, error: string): Promise<boolean> {
+  private async saveFromAddress(noteId: string, url: string, { error, errorInfo }: { error: string; errorInfo: ErrorInfo }): Promise<boolean> {
     let icon: Awaited<ReturnType<typeof makeIcon>> = null;
     try {
       const res = await safeFetch(new URL('/favicon.ico', url).toString(), {
@@ -378,6 +379,7 @@ export class LinkPreviews {
       .set({
         status: 'ok',
         error,
+        errorInfo,
         finalUrl: url,
         title: titleFromUrl(url) ?? null,
         description: null,
@@ -406,10 +408,16 @@ export class LinkPreviews {
     let result: { md: PageMetadata; finalUrl: string; contentType: string; thumb: Buffer | null; icon: Awaited<ReturnType<typeof makeIcon>> };
     try {
       const page = await this.fetchPageCached(url);
-      if (page.status >= 400) throw new FetchError(`The site answered with HTTP ${page.status}`, false, looksBlocked(page.status, undefined));
+      if (page.status >= 400) {
+        throw new FetchError(`The site answered with HTTP ${page.status}`, 'link_http_status', {
+          params: { status: page.status },
+          blocked: looksBlocked(page.status, undefined),
+        });
+      }
       if (page.contentType.includes('html') && looksBlocked(page.status, page.body.toString('utf8', 0, 50_000))) {
-        const message = this.flare ? 'The site showed a robot check, also to FlareSolverr' : 'The site showed a robot check instead of the page';
-        throw new FetchError(message, false, true);
+        throw this.flare
+          ? new FetchError('The site showed a robot check, also to FlareSolverr', 'link_robot_check_solver', { blocked: true })
+          : new FetchError('The site showed a robot check instead of the page', 'link_robot_check', { blocked: true });
       }
 
       const isHtml = page.contentType.includes('html') || (!page.contentType && page.body.subarray(0, 512).toString().includes('<'));
@@ -445,17 +453,20 @@ export class LinkPreviews {
       result = { md, finalUrl: page.finalUrl, contentType: page.contentType.split(';')[0]!.trim(), thumb, icon };
     } catch (err) {
       if (this.closed) return;
-      const message = err instanceof FetchError ? err.message : 'Could not load the page';
+      const failure =
+        err instanceof FetchError
+          ? { error: err.message, errorInfo: err.info }
+          : { error: 'Could not load the page', errorInfo: { code: 'link_failed' as const } };
       if (!(err instanceof FetchError)) this.log.warn({ err, url }, 'link preview error');
       const current = this.row(noteId);
       if (current?.url !== url) return;
       if (current.title || current.description || current.imageFileId || current.jsonLd) {
         // A refresh failed: keep what an earlier fetch found (status ok with an error, see LinkMetaDto).
-        this.db.update(linkMeta).set({ status: 'ok', error: message }).where(eq(linkMeta.noteId, noteId)).run();
+        this.db.update(linkMeta).set({ status: 'ok', ...failure }).where(eq(linkMeta.noteId, noteId)).run();
       } else if (err instanceof FetchError && err.blocked) {
-        if (!(await this.saveFromAddress(noteId, url, message))) return;
+        if (!(await this.saveFromAddress(noteId, url, failure))) return;
       } else {
-        this.db.update(linkMeta).set({ status: 'error', error: message, fetchedAt: new Date() }).where(eq(linkMeta.noteId, noteId)).run();
+        this.db.update(linkMeta).set({ status: 'error', ...failure, fetchedAt: new Date() }).where(eq(linkMeta.noteId, noteId)).run();
       }
       this.onUpdate(noteId);
       return;
@@ -479,6 +490,7 @@ export class LinkPreviews {
       .set({
         status: 'ok',
         error: null,
+        errorInfo: null,
         finalUrl: result.finalUrl,
         title: md.title ?? null,
         description: md.description ?? null,

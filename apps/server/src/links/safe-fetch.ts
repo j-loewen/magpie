@@ -2,6 +2,7 @@ import dns from 'node:dns';
 import net from 'node:net';
 import zlib from 'node:zlib';
 import { Agent, request, type Dispatcher } from 'undici';
+import type { ErrorCode, ErrorInfo, ErrorParams } from '@notes/shared';
 
 /**
  * HTTP fetching for user-supplied URLs, hardened against SSRF:
@@ -56,18 +57,28 @@ export function isPrivateAddress(ip: string): boolean {
   return true;
 }
 
+interface FetchErrorOptions {
+  /** Values in the translated text. */
+  params?: ErrorParams;
+  /** The site turned the request away (dropped the connection); worth trying FlareSolverr. */
+  refused?: boolean;
+  /**
+   * The site is there but would not show the page (bot protection, dropped connection, no
+   * answer in time): a preview can still be pieced together from the address.
+   */
+  blocked?: boolean;
+}
+
 export class FetchError extends Error {
-  constructor(
-    message: string,
-    /** The site turned the request away (dropped the connection); worth trying FlareSolverr. */
-    readonly refused = false,
-    /**
-     * The site is there but would not show the page (bot protection, dropped connection, no
-     * answer in time): a preview can still be pieced together from the address.
-     */
-    readonly blocked = refused,
-  ) {
+  readonly info: ErrorInfo;
+  readonly refused: boolean;
+  readonly blocked: boolean;
+
+  constructor(message: string, code: ErrorCode, { params, refused = false, blocked = refused }: FetchErrorOptions = {}) {
     super(message);
+    this.info = { code, params };
+    this.refused = refused;
+    this.blocked = blocked;
   }
 }
 
@@ -81,7 +92,7 @@ function guardedLookup(allowPrivate: boolean): net.LookupFunction {
       const list = addresses as dns.LookupAddress[];
       const bad = !allowPrivate && list.find((a) => isPrivateAddress(a.address));
       if (bad || list.length === 0) {
-        return callback(new FetchError('This address is not allowed (private network)'), '', 0);
+        return callback(new FetchError('This address is not allowed (private network)', 'link_private_network'), '', 0);
       }
       if ((options as dns.LookupOptions).all) return (callback as unknown as (e: null, a: dns.LookupAddress[]) => void)(null, list);
       callback(null, list[0]!.address, list[0]!.family);
@@ -98,9 +109,9 @@ export async function assertPublicUrl(input: string, allowPrivate: boolean): Pro
   try {
     url = new URL(input);
   } catch {
-    throw new FetchError('Invalid address');
+    throw new FetchError('Invalid address', 'link_invalid');
   }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new FetchError('Only http and https links are supported');
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new FetchError('Only http and https links are supported', 'link_protocol');
   if (allowPrivate) return;
   const host = url.hostname.replace(/^\[|\]$/g, '');
   const addresses = net.isIP(host)
@@ -108,10 +119,10 @@ export async function assertPublicUrl(input: string, allowPrivate: boolean): Pro
     : await dns.promises.lookup(host, { all: true }).then(
         (list) => list.map((a) => a.address),
         () => {
-          throw new FetchError('The site could not be found');
+          throw new FetchError('The site could not be found', 'link_site_not_found');
         },
       );
-  if (addresses.length === 0 || addresses.some(isPrivateAddress)) throw new FetchError('This address is not allowed (private network)');
+  if (addresses.length === 0 || addresses.some(isPrivateAddress)) throw new FetchError('This address is not allowed (private network)', 'link_private_network');
 }
 
 export interface SafeFetchOptions {
@@ -150,11 +161,11 @@ export async function safeFetch(input: string, opts: SafeFetchOptions): Promise<
   const signal = AbortSignal.timeout(opts.timeoutMs ?? 15_000);
   let url = new URL(input);
   for (let hop = 0; hop <= (opts.maxRedirects ?? 5); hop++) {
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new FetchError('Only http and https links are supported');
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new FetchError('Only http and https links are supported', 'link_protocol');
     // Literal IPs skip DNS lookup, so check them here.
     const host = url.hostname.replace(/^\[|\]$/g, '');
     if (!opts.allowPrivate && net.isIP(host) && isPrivateAddress(host)) {
-      throw new FetchError('This address is not allowed (private network)');
+      throw new FetchError('This address is not allowed (private network)', 'link_private_network');
     }
     let res: Dispatcher.ResponseData;
     try {
@@ -197,7 +208,7 @@ export async function safeFetch(input: string, opts: SafeFetchOptions): Promise<
       truncated,
     };
   }
-  throw new FetchError('Too many redirects');
+  throw new FetchError('Too many redirects', 'link_too_many_redirects');
 }
 
 type Limited = { body: Buffer; truncated: boolean };
@@ -239,7 +250,7 @@ async function decode(raw: Limited, contentEncoding: string, maxBytes: number): 
     const decoded = await readLimited(decoder, maxBytes);
     return { body: decoded.body, truncated: decoded.truncated || raw.truncated };
   } catch {
-    throw new FetchError('Could not load the page: invalid compressed data');
+    throw new FetchError('Could not load the page: invalid compressed data', 'link_bad_compression');
   }
 }
 
@@ -248,14 +259,18 @@ function toFetchError(err: unknown): FetchError {
   const e = err as { name?: string; code?: string; cause?: unknown; message?: string };
   if (e.cause instanceof FetchError) return e.cause;
   if (e.name === 'TimeoutError' || e.name === 'AbortError' || e.code === 'UND_ERR_HEADERS_TIMEOUT') {
-    return new FetchError('The site took too long to respond', false, true);
+    return new FetchError('The site took too long to respond', 'link_timeout', { blocked: true });
   }
-  if (e.code === 'ENOTFOUND' || e.code === 'EAI_AGAIN') return new FetchError('The site could not be found');
-  if (e.code === 'ECONNREFUSED') return new FetchError('The site refused the connection');
+  if (e.code === 'ENOTFOUND' || e.code === 'EAI_AGAIN') return new FetchError('The site could not be found', 'link_site_not_found');
+  if (e.code === 'ECONNREFUSED') return new FetchError('The site refused the connection', 'link_refused');
   const cause = e.cause as { code?: string } | undefined;
   if (DROPPED.has(e.code ?? '') || DROPPED.has(cause?.code ?? '')) {
-    return new FetchError('The site closed the connection (it may block link previews)', true);
+    return new FetchError('The site closed the connection (it may block link previews)', 'link_closed', { refused: true });
   }
-  if (e.code?.startsWith('ERR_TLS') || e.code?.includes('CERT')) return new FetchError('The site has an invalid HTTPS certificate');
-  return new FetchError(e.message ? `Could not load the page: ${e.message}` : 'Could not load the page');
+  if (e.code?.startsWith('ERR_TLS') || e.code?.includes('CERT')) {
+    return new FetchError('The site has an invalid HTTPS certificate', 'link_certificate');
+  }
+  return e.message
+    ? new FetchError(`Could not load the page: ${e.message}`, 'link_failed_reason', { params: { reason: e.message } })
+    : new FetchError('Could not load the page', 'link_failed');
 }

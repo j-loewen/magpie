@@ -3,8 +3,6 @@ import { defineNoteType } from '../define';
 
 export const markdownType = defineNoteType({
   id: 'markdown',
-  label: 'Markdown',
-  description: 'Formatted text with live preview',
   version: 1,
   schema: z.object({ markdown: z.string().max(2_000_000) }),
   createDefault: () => ({ markdown: '' }),

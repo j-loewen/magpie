@@ -37,8 +37,8 @@ export function listShares(db: Db, viewer: Viewer, kind: Kind, id: string): Shar
 /** Share with a user, or change their permission. */
 export function share(db: Db, viewer: Viewer, input: ShareInput): ShareDto[] {
   const item = ownedItem(db, viewer, input.kind, input.id);
-  if (input.userId === item.ownerId) throw badRequest('You already own this');
-  if (!db.select({ id: users.id }).from(users).where(eq(users.id, input.userId)).get()) throw notFound('User not found');
+  if (input.userId === item.ownerId) throw badRequest('You already own this', 'already_owner');
+  if (!db.select({ id: users.id }).from(users).where(eq(users.id, input.userId)).get()) throw notFound('User not found', 'user_not_found');
   if (input.kind === 'folder') {
     db.insert(folderShares)
       .values({ folderId: input.id, userId: input.userId, permission: input.permission })
@@ -61,7 +61,7 @@ export function unshare(db: Db, viewer: Viewer, kind: Kind, id: string, userId: 
 
 /** A recipient removes something from their "Shared with me". */
 export function leaveShare(db: Db, viewer: Viewer, kind: Kind, id: string) {
-  if (!removeShare(db, kind, id, viewer.id)) throw notFound('Not shared with you');
+  if (!removeShare(db, kind, id, viewer.id)) throw notFound('Not shared with you', 'not_shared');
 }
 
 function removeShare(db: Db, kind: Kind, id: string, userId: string) {

@@ -9,12 +9,15 @@ export type Theme = (typeof THEMES)[number];
 
 const prefFields = {
   theme: z.enum(THEMES),
+  /** Language of the web app, e.g. "en"; "auto" follows the browser. */
+  language: z.string().min(1).max(16),
   /** How long private folders stay visible after unlocking, in minutes. */
   unlockMinutes: z.number().int().min(1).max(24 * 60),
 };
 
 export const userPrefsSchema = z.object({
   theme: prefFields.theme.default('system'),
+  language: prefFields.language.default('auto'),
   unlockMinutes: prefFields.unlockMinutes.default(10),
 });
 export type UserPrefs = z.infer<typeof userPrefsSchema>;
@@ -62,9 +65,3 @@ export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export const updateProfileSchema = z.object({
   displayName: z.string().trim().min(1).max(64),
 });
-
-export interface ApiError {
-  error: string;
-  message: string;
-  details?: unknown;
-}

@@ -134,7 +134,7 @@ Imports can be up to 64 MB.
 Changes made by other people or on your other devices appear right away, without reloading: folders, note lists, shares, link previews and open notes.
 
 - An open note updates while you are not typing in it. If two people type at the same time, the conflict dialog appears; nothing is overwritten silently.
-- Your theme follows you across devices.
+- Your theme and language follow you across devices.
 
 ## Install as an app
 
@@ -153,7 +153,7 @@ Notes stay on the server, not on the device. When the server can't be reached, t
 Under **Settings** in the user menu:
 
 - **Profile:** username and display name
-- **Appearance:** light, dark or system theme (saved per user)
+- **Appearance:** light, dark or system theme, and the language (both saved per user). **Same as the browser** picks your browser's language if Magpie has it, otherwise English. English is the only language so far; [adding one](development.md#translations) is easy
 - **Private folders:** set or change the PIN, and how long unlocking lasts
 - **Import & export**
 - **Sign-in methods:** connect GitHub or your organisation's sign-in (when your admin turned them on)
