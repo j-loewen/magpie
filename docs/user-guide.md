@@ -37,6 +37,8 @@ Notes of every type live side by side in the same folder. Create one with **New*
 
 While editing, click the icon next to a note's name to give it its own icon and colour. **Pin to top** in a note's **…** menu keeps it at the top of its folder.
 
+**Copy** in the **…** menu of a note's card copies the note without opening it: the web address of a link, the plain text of a text note, and the content of other notes (checklists and mind maps as Markdown lists). You can also copy notes you can only view.
+
 All keys are listed in [Keyboard shortcuts](keyboard-shortcuts.md).
 
 ## Folder views and sorting

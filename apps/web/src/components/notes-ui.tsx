@@ -1,13 +1,16 @@
 import { useEffect, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import { Anchor, Button, Group, Menu, Modal, Select, Stack, Text, TextInput, ThemeIcon, Tooltip, type AnchorProps } from '@mantine/core';
-import { IconChevronDown, IconFileText, IconFileUnknown, IconPlus } from '@tabler/icons-react';
+import { IconChevronDown, IconCopy, IconFileText, IconFileUnknown, IconPlus } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
+import { getNoteType, noteToClipboard } from '@notes/note-types';
 import { clientNoteTypes, getClientNoteType, noteTypeLabel } from '@notes/note-types/client';
 import { canEdit } from '@notes/shared';
 import { useMe } from '../auth';
-import { useFolderIndex } from '../data';
+import { useFetchNote, useFolderIndex } from '../data';
+import { copyText } from '../lib/clipboard';
 import { useNoteDialog, withoutNote } from '../lib/note-dialog';
 import { getNoteIcon, readableOn } from '../lib/note-icons';
+import { notifyError, notifyOk } from '../lib/notify';
 import { AnchorLink } from './links';
 
 export function NoteTypeIcon({ type, size = 28 }: { type: string; size?: number }) {
@@ -279,6 +282,31 @@ export function NoteTitleLink({ note, ...props }: TitleLinkProps) {
       state={{ noteDialog: true }}
       {...props}
     />
+  );
+}
+
+/** "Copy": the web address of link notes, the content of others. */
+export function CopyNoteMenuItem({ noteId }: { noteId: string }) {
+  const { t } = useTranslation();
+  const fetchNote = useFetchNote();
+  const copy = () => {
+    let empty = false;
+    const text = fetchNote(noteId).then((note) => {
+      const value = noteToClipboard(getNoteType(note.type), note.content, note.title);
+      empty = !value.trim();
+      // Copying nothing would only clear the clipboard: stop here.
+      if (empty) throw new Error('Nothing to copy');
+      return value;
+    });
+    copyText(text).then(
+      () => notifyOk(t('notes.copied')),
+      (err: unknown) => (empty ? notifyOk(t('notes.copyEmpty')) : notifyError(err)),
+    );
+  };
+  return (
+    <Menu.Item leftSection={<IconCopy size={16} />} onClick={copy}>
+      {t('notes.copy')}
+    </Menu.Item>
   );
 }
 

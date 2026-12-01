@@ -5,7 +5,7 @@ import type { SharedItemDto } from '@notes/shared';
 import { displayTitle, getClientNoteType } from '@notes/note-types/client';
 import { useFolderIndex, useSharedWithMe } from '../data';
 import { useActions } from '../components/Actions';
-import { NoteIcon, NoteTitleLink, NoteTypeGlyph, OpenNoteMenuItem, useOpenNote } from '../components/notes-ui';
+import { CopyNoteMenuItem, NoteIcon, NoteTitleLink, NoteTypeGlyph, OpenNoteMenuItem, useOpenNote } from '../components/notes-ui';
 import { fullDate, relativeTime } from '../lib/format';
 import { StatusBar, StatusText } from '../components/StatusBar';
 import { FolderTile } from './FolderPage';
@@ -96,7 +96,12 @@ function LeaveMenu({ item }: { item: SharedItemDto }) {
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown onClick={(e) => e.stopPropagation()}>
-        {item.kind === 'note' && <OpenNoteMenuItem note={{ id: item.id, type: item.type ?? '', meta: item.meta }} />}
+        {item.kind === 'note' && (
+          <>
+            <OpenNoteMenuItem note={{ id: item.id, type: item.type ?? '', meta: item.meta }} />
+            <CopyNoteMenuItem noteId={item.id} />
+          </>
+        )}
         <Menu.Item
           leftSection={<IconLogout2 size={16} />}
           onClick={() => actions.leaveShare({ kind: item.kind, id: item.id, name: item.name || t('common.untitled') })}

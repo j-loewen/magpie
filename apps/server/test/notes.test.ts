@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { eq } from 'drizzle-orm';
-import { defineNoteType, getNoteType, upgradeContent } from '@notes/note-types';
+import { defineNoteType, getNoteType, noteToClipboard, upgradeContent } from '@notes/note-types';
 import { notes } from '../src/db/schema';
 import { client, makeApp } from './helpers';
 
@@ -343,6 +343,27 @@ describe('search', () => {
     expect(tricky.statusCode).toBe(200);
     expect(tricky.json()).toHaveLength(1);
     expect((await alice.get('/api/search?q=***')).json()).toEqual([]);
+  });
+});
+
+describe('copying notes', () => {
+  const copy = (type: string, content: unknown) => noteToClipboard(getNoteType(type), content, 'Title');
+
+  it('copies the address of links and the content of other notes', () => {
+    expect(copy('link', { url: 'https://example.com/a?b=1', description: 'My notes' })).toBe('https://example.com/a?b=1');
+    // Text exactly as written, without Markdown's escapes.
+    const line = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text, marks: [{ type: 'bold' }] }] });
+    expect(copy('text', { doc: { type: 'doc', content: [line('pass_word*1'), line('# 2')] } })).toBe('pass_word*1\n# 2');
+    expect(copy('markdown', { markdown: '# Hi\n\n*you*' })).toBe('# Hi\n\n*you*');
+    expect(copy('code', { code: 'a = 1\n', language: 'Python' })).toBe('a = 1\n');
+    expect(copy('checklist', { items: [{ id: 'a', text: 'milk', done: true }, { id: 'b', text: 'eggs', done: false, indent: 1 }] })).toBe(
+      '- [x] milk\n  - [ ] eggs\n',
+    );
+  });
+
+  it('copies unknown types and unreadable content as JSON', () => {
+    expect(JSON.parse(copy('from-a-plugin', { a: 1 }))).toEqual({ a: 1 });
+    expect(JSON.parse(copy('text', { wrong: true }))).toEqual({ wrong: true });
   });
 });
 

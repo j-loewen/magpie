@@ -17,6 +17,7 @@ export const linkType = defineNoteType({
     ext: 'md',
     text: [`# ${title.trim() || c.url || 'Link'}`, c.url && `<${c.url}>`, c.description].filter(Boolean).join('\n\n') + '\n',
   }),
+  toClipboard: (c) => c.url,
   fromShared: (s) => ({ url: s.url ?? '', description: s.text ?? '' }),
   // Windows internet shortcuts and macOS .webloc files.
   importExtensions: ['url', 'webloc'],

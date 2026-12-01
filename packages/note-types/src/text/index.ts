@@ -62,6 +62,8 @@ export const textType = defineNoteType<TextContent>({
   createDefault: () => ({ doc: textToDoc('') }),
   toSearchText: (c) => docToText(c.doc),
   toFile: (c) => ({ ext: 'md', text: docToMarkdown(c.doc) }),
+  // Exactly as written: Markdown escapes characters ("foo\_bar"), which would break e.g. passwords.
+  toClipboard: (c) => docToText(c.doc),
   importExtensions: ['txt', 'text', 'log'],
   fromFile: (text) => ({ doc: textToDoc(cleanText(text)) }),
   fromShared: (s) => {

@@ -148,6 +148,12 @@ export function useNote(id: string, enabled = true) {
   });
 }
 
+/** Loads a note's current version once, e.g. for an action on its card (cards have no content). */
+export function useFetchNote() {
+  const qc = useQueryClient();
+  return (id: string) => qc.fetchQuery({ queryKey: keys.note(id), queryFn: () => api<NoteDto>(`/api/notes/${id}`), staleTime: 0 });
+}
+
 /** Ask the server to fetch a note's server data (link preview) again. */
 export function useRefreshMeta() {
   const qc = useQueryClient();
