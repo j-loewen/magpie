@@ -13,6 +13,7 @@ Define the type with `defineNoteType`:
 - `toSearchText()`: plain text for search and card previews
 - `migrations`: for when the content shape changes. Bump `version` and add `migrations[oldVersion]`. Old notes are upgraded when read, and saved in the new shape on their next save.
 - optionally `toFile()`: the readable file in exports and downloads (JSON otherwise)
+- optionally `toClipboard()`: what **Copy** in a note's menu copies (the text of `toFile()` otherwise)
 - optionally `importExtensions` with `fromFile()`, to import files of that kind
 
 The type's name and description, and all text in its editor and card, go into `apps/web/src/locales/en.json` under `noteTypes.<id>` (`label`, `description`, …). See [Translations](development.md#translations). Definitions also run on the server, which has no translations, so errors thrown there (`NoteContentError`, zod rules) carry an error code.

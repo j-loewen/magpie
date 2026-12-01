@@ -67,7 +67,7 @@ import { FolderMenuItems } from '../components/FolderTree';
 import { Masonry } from '../components/Masonry';
 import { StatusBar, StatusText } from '../components/StatusBar';
 import { ActionIconLink, PlainLink } from '../components/links';
-import { NewNoteMenu, NoteIcon, NoteTitleLink, NoteTypeGlyph, OpenNoteMenuItem, noteOpenUrl, useOpenNote } from '../components/notes-ui';
+import { CopyNoteMenuItem, NewNoteMenu, NoteIcon, NoteTitleLink, NoteTypeGlyph, OpenNoteMenuItem, useOpenNote } from '../components/notes-ui';
 import { fullDate, relativeTime } from '../lib/format';
 import { NOTE_DRAG_TYPE, notifyError } from '../lib/notify';
 
@@ -574,7 +574,6 @@ function NoteMenu({ note }: { note: NoteSummaryDto }) {
   const patch = usePatchNote();
   const editable = canEdit(note.permission);
   const owner = note.permission === 'owner';
-  if (!editable && !noteOpenUrl(note)) return null;
   return (
     <Menu position="bottom-end" withinPortal>
       <Menu.Target>
@@ -584,6 +583,7 @@ function NoteMenu({ note }: { note: NoteSummaryDto }) {
       </Menu.Target>
       <Menu.Dropdown onClick={(e) => e.stopPropagation()}>
         <OpenNoteMenuItem note={note} />
+        <CopyNoteMenuItem noteId={note.id} />
         {owner && (
           <Menu.Item
             leftSection={<IconShare size={16} />}

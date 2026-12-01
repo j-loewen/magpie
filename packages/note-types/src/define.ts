@@ -22,6 +22,8 @@ export interface NoteTypeDef<C = unknown> {
   toSearchText(content: C): string;
   /** Readable file for downloads and exports (default: the content as JSON). */
   toFile?(content: C, title: string): ExportedFile;
+  /** What "Copy" in a note's menu copies (default: the text of `toFile`). */
+  toClipboard?(content: C): string;
   /** File extensions (lowercase, without the dot) this type can import. */
   importExtensions?: string[];
   /** Build content from an imported file. Throw NoteContentError if the file is unusable. */
@@ -98,6 +100,18 @@ export function noteToFile(def: NoteTypeDef<any> | undefined, content: unknown, 
     }
   }
   return { ext: 'json', text: JSON.stringify(content, null, 2) };
+}
+
+/** The text "Copy" copies. Like `noteToFile`, unreadable content is copied as JSON. */
+export function noteToClipboard(def: NoteTypeDef<any> | undefined, content: unknown, title: string): string {
+  if (def?.toClipboard) {
+    try {
+      return def.toClipboard(content);
+    } catch {
+      // Fall through to the file's text.
+    }
+  }
+  return noteToFile(def, content, title).text;
 }
 
 /** Remove a byte-order mark and normalise line endings of imported text. */
