@@ -18,10 +18,12 @@ import { notifications } from '@mantine/notifications';
 import { useInterval } from '@mantine/hooks';
 import { IconClockPlus, IconLock, IconLockOpen } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import type { PrivacyStatusDto, SecretKind, SetSecretInput } from '@notes/shared';
 import { api, errorMessage } from '../api';
 import { useMe } from '../auth';
 import { useFolderIndex } from '../data';
+import i18n from '../i18n';
 import { useNoteDialog, useNoteSearch } from '../lib/note-dialog';
 import { notifyError } from '../lib/notify';
 
@@ -149,10 +151,10 @@ export function PrivacyProvider({ children }: { children: ReactNode }) {
                 id: 'privacy-warning',
                 color: 'orange',
                 autoClose: WARN_BEFORE_MS - LOCK_EARLY_MS,
-                title: 'Private folders lock in a minute',
+                title: i18n.t('privacy.lockWarning'),
                 message: (
                   <Button size="compact-xs" variant="light" color="orange" mt={4} onClick={() => void keepUnlocked()}>
-                    Keep unlocked
+                    {i18n.t('privacy.keepUnlocked')}
                   </Button>
                 ),
               }),
@@ -233,6 +235,7 @@ function UnlockModal({
   onClose: () => void;
   onUnlocked: (status: PrivacyStatusDto) => void;
 }) {
+  const { t } = useTranslation();
   const { data: me } = useMe();
   const [secret, setSecret] = useState('');
   const unlock = useMutation({
@@ -248,13 +251,12 @@ function UnlockModal({
     e.preventDefault();
     if (secret) unlock.mutate();
   };
-  const label = kind === 'pin' ? 'PIN' : 'Password';
   return (
-    <Modal opened={opened} onClose={onClose} title="Show private folders" size="sm">
+    <Modal opened={opened} onClose={onClose} title={t('privacy.show')} size="sm">
       <form onSubmit={submit}>
         <Stack>
           <Text size="sm" c="dimmed">
-            Private folders stay visible in this browser for {me?.prefs.unlockMinutes ?? 10} minutes.
+            {t('privacy.unlockHint', { count: me?.prefs.unlockMinutes ?? 10 })}
           </Text>
           {unlock.isError && (
             <Alert color="red" py="xs">
@@ -262,7 +264,7 @@ function UnlockModal({
             </Alert>
           )}
           <PasswordInput
-            label={label}
+            label={t(`privacy.secret.${kind}`)}
             data-autofocus
             autoComplete="off"
             inputMode={kind === 'pin' ? 'numeric' : undefined}
@@ -271,10 +273,10 @@ function UnlockModal({
           />
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button type="submit" loading={unlock.isPending} leftSection={<IconLockOpen size={16} />} disabled={!secret}>
-              Unlock
+              {t('privacy.unlock')}
             </Button>
           </Group>
         </Stack>
@@ -293,6 +295,7 @@ export function SecretModal({
   onClose: () => void;
   onSaved: (status: PrivacyStatusDto) => void;
 }) {
+  const { t } = useTranslation();
   const { data: current } = usePrivacy();
   const [kind, setKind] = useState<SecretKind>('pin');
   const [secret, setSecret] = useState('');
@@ -309,7 +312,7 @@ export function SecretModal({
   const save = useMutation({
     mutationFn: () => api<PrivacyStatusDto>('/api/privacy/secret', 'PUT', { kind, secret, accountPassword } as SetSecretInput),
     onSuccess: (status) => {
-      notifications.show({ message: current?.hasSecret ? 'PIN changed' : 'PIN set. You can now make folders private.' });
+      notifications.show({ message: current?.hasSecret ? t('privacy.changed') : t('privacy.set') });
       onSaved(status);
     },
   });
@@ -319,21 +322,20 @@ export function SecretModal({
     e.preventDefault();
     if (!pinInvalid && !mismatch && secret && confirm) save.mutate();
   };
-  const word = kind === 'pin' ? 'PIN' : 'password';
 
   return (
-    <Modal opened={opened} onClose={onClose} title={current?.hasSecret ? 'Change private-folder PIN' : 'Set up private folders'}>
+    <Modal opened={opened} onClose={onClose} title={current?.hasSecret ? t('privacy.changeTitle') : t('privacy.setupTitle')}>
       <form onSubmit={submit}>
         <Stack>
           <Text size="sm" c="dimmed">
-            Private folders are hidden until you enter this {word}. It is separate from your login password.
+            {t(`privacy.setupHint.${kind}`)}
           </Text>
           <SegmentedControl
             value={kind}
             onChange={(v) => setKind(v as SecretKind)}
             data={[
-              { value: 'pin', label: 'PIN (digits)' },
-              { value: 'password', label: 'Password' },
+              { value: 'pin', label: t('privacy.kindPin') },
+              { value: 'password', label: t('privacy.secret.password') },
             ]}
           />
           {save.isError && (
@@ -342,36 +344,36 @@ export function SecretModal({
             </Alert>
           )}
           <PasswordInput
-            label={kind === 'pin' ? 'New PIN' : 'New password'}
-            description={kind === 'pin' ? '4 to 12 digits' : 'At least 4 characters'}
+            label={t(`privacy.new.${kind}`)}
+            description={t(`privacy.newHint.${kind}`)}
             inputMode={kind === 'pin' ? 'numeric' : undefined}
             autoComplete="off"
             data-autofocus
-            error={pinInvalid && 'Use 4 to 12 digits'}
+            error={pinInvalid && t('privacy.pinInvalid')}
             value={secret}
             onChange={(e) => setSecret(e.currentTarget.value)}
           />
           <PasswordInput
-            label={`Repeat ${word}`}
+            label={t(`privacy.repeat.${kind}`)}
             inputMode={kind === 'pin' ? 'numeric' : undefined}
             autoComplete="off"
-            error={mismatch && `The ${word}s do not match`}
+            error={mismatch && t(`privacy.mismatch.${kind}`)}
             value={confirm}
             onChange={(e) => setConfirm(e.currentTarget.value)}
           />
           <PasswordInput
-            label="Your account password"
-            description="Confirms it is really you"
+            label={t('privacy.accountPassword')}
+            description={t('privacy.accountPasswordHint')}
             autoComplete="current-password"
             value={accountPassword}
             onChange={(e) => setAccountPassword(e.currentTarget.value)}
           />
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button type="submit" loading={save.isPending} disabled={!secret || !confirm || !accountPassword || pinInvalid || mismatch}>
-              Save
+              {t('common.save')}
             </Button>
           </Group>
         </Stack>
@@ -387,6 +389,7 @@ const mmss = (ms: number) => {
 
 /** Header control: lock icon while locked, countdown with lock/extend menu while unlocked. */
 export function PrivacyButton() {
+  const { t } = useTranslation();
   const { status, unlocked, until, requestUnlock, lockNow } = usePrivacyContext();
   const { data: me } = useMe();
   const qc = useQueryClient();
@@ -404,8 +407,8 @@ export function PrivacyButton() {
   if (!status?.hasSecret) return null;
   if (!unlocked) {
     return (
-      <Tooltip label="Show private folders">
-        <ActionIcon variant="default" size="lg" onClick={() => void requestUnlock()} aria-label="Show private folders">
+      <Tooltip label={t('privacy.show')}>
+        <ActionIcon variant="default" size="lg" onClick={() => void requestUnlock()} aria-label={t('privacy.show')}>
           <IconLock size={18} stroke={1.6} />
         </ActionIcon>
       </Tooltip>
@@ -423,7 +426,7 @@ export function PrivacyButton() {
   return (
     <Menu position="bottom-end" width={230}>
       <Menu.Target>
-        <UnstyledButton aria-label="Private folders are visible">
+        <UnstyledButton aria-label={t('privacy.visible')}>
           <Group
             gap={6}
             px={10}
@@ -444,12 +447,12 @@ export function PrivacyButton() {
         </UnstyledButton>
       </Menu.Target>
       <Menu.Dropdown>
-        <Menu.Label>Private folders are visible</Menu.Label>
+        <Menu.Label>{t('privacy.visible')}</Menu.Label>
         <Menu.Item leftSection={<IconLock size={16} />} onClick={() => void lockNow()}>
-          Lock now
+          {t('privacy.lockNow')}
         </Menu.Item>
         <Menu.Item leftSection={<IconClockPlus size={16} />} onClick={() => void extend()}>
-          Keep unlocked ({me?.prefs.unlockMinutes ?? 10} min)
+          {t('privacy.keepUnlockedFor', { count: me?.prefs.unlockMinutes ?? 10 })}
         </Menu.Item>
       </Menu.Dropdown>
     </Menu>

@@ -27,6 +27,3 @@ export function StatusBar({ children }: { children: ReactNode }) {
 export function StatusText({ children }: { children: ReactNode }) {
   return <span className="status-item">{children}</span>;
 }
-
-/** "1 item", "3 items". */
-export const countLabel = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

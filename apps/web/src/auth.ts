@@ -1,5 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AuthStatus, LoginInput, RegisterInput, SsoProvider, UpdatePrefsInput, UserDto } from '@notes/shared';
+import {
+  errorInfoSchema,
+  type AuthStatus,
+  type ErrorInfo,
+  type LoginInput,
+  type RegisterInput,
+  type SsoProvider,
+  type UpdatePrefsInput,
+  type UserDto,
+} from '@notes/shared';
 import { api, ApiError } from './api';
 
 export const meKey = ['me'] as const;
@@ -59,7 +68,7 @@ export function useUpdatePrefs() {
   return useMutation({
     mutationFn: (patch: UpdatePrefsInput) => api<UserDto>('/api/me/prefs', 'PATCH', patch),
     onMutate: (patch) => {
-      // Optimistic, so the theme switches instantly.
+      // Optimistic, so the theme and language switch instantly.
       const prev = qc.getQueryData<UserDto | null>(meKey);
       if (prev) qc.setQueryData(meKey, { ...prev, prefs: { ...prev.prefs, ...patch } });
       return { prev };
@@ -77,4 +86,16 @@ export function useUpdatePrefs() {
 export async function startSso(provider: SsoProvider, mode: 'login' | 'link', returnTo?: string) {
   const { url } = await api<{ url: string }>(`/api/auth/sso/${provider}/start`, 'POST', { mode, returnTo });
   window.location.assign(url);
+}
+
+/** Why the sign-in at a provider failed, from the address the server redirected to (for translateError). */
+export function readSsoError(): { message: string; info?: ErrorInfo } | null {
+  const params = new URLSearchParams(window.location.search);
+  const message = params.get('sso_error');
+  if (!message) return null;
+  try {
+    return { message, info: errorInfoSchema.safeParse(JSON.parse(params.get('sso_info') ?? 'null')).data };
+  } catch {
+    return { message };
+  }
 }

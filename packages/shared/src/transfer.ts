@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ErrorInfo } from './errors';
 
 // ---- Import / export -------------------------------------------------------------------
 
@@ -12,13 +13,20 @@ export const importQuerySchema = z.object({
 });
 export type ImportQuery = z.infer<typeof importQuerySchema>;
 
+export interface SkippedFileDto {
+  name: string;
+  /** In English; `info` has the same for translating. */
+  reason: string;
+  info: ErrorInfo;
+}
+
 export interface ImportResultDto {
   /** Folder created for an archive or bookmarks file (null when files went straight into the target). */
   folderId: string | null;
   folders: number;
   notes: number;
   /** First skipped files with the reason (see skippedCount for the total). */
-  skipped: { name: string; reason: string }[];
+  skipped: SkippedFileDto[];
   skippedCount: number;
 }
 

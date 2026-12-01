@@ -79,25 +79,29 @@ export class FlareSolverr {
       let size = 0;
       for await (const chunk of res.body) {
         size += (chunk as Buffer).length;
-        if (size > MAX_RESPONSE_BYTES) throw new FetchError('FlareSolverr returned too much data');
+        if (size > MAX_RESPONSE_BYTES) throw new FetchError('FlareSolverr returned too much data', 'solver_too_much_data');
         chunks.push(chunk as Buffer);
       }
       text = Buffer.concat(chunks).toString('utf8');
     } catch (err) {
       if (err instanceof FetchError) throw err;
       const e = err as { name?: string };
-      if (e.name === 'TimeoutError' || e.name === 'AbortError') throw new FetchError('FlareSolverr took too long');
-      throw new FetchError('FlareSolverr could not be reached');
+      if (e.name === 'TimeoutError' || e.name === 'AbortError') throw new FetchError('FlareSolverr took too long', 'solver_timeout');
+      throw new FetchError('FlareSolverr could not be reached', 'solver_unreachable');
     }
 
     let data: SolverResponse;
     try {
       data = JSON.parse(text) as SolverResponse;
     } catch {
-      throw new FetchError('FlareSolverr sent an unexpected answer');
+      throw new FetchError('FlareSolverr sent an unexpected answer', 'solver_bad_answer');
     }
     const solution = data.solution;
-    if (data.status !== 'ok' || !solution) throw new FetchError(`FlareSolverr: ${data.message ?? 'the page could not be loaded'}`);
+    if (data.status !== 'ok' || !solution) {
+      throw data.message
+        ? new FetchError(`FlareSolverr: ${data.message}`, 'solver_error', { params: { reason: data.message } })
+        : new FetchError('FlareSolverr: the page could not be loaded', 'solver_no_page');
+    }
 
     // The browser may have followed redirects; refuse results that ended up on a private address.
     const finalUrl = solution.url || url;

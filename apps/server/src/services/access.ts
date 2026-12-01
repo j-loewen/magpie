@@ -82,9 +82,9 @@ export function notePermission(db: Db, viewer: Viewer, note: Pick<NoteRow, 'id' 
 }
 
 function check(permission: Permission | null, access: Access, what: 'folder' | 'note') {
-  if (!permission) throw notFound(what === 'folder' ? 'Folder not found' : 'Note not found');
-  if (access === 'write' && !canEdit(permission)) throw forbidden(`You can only view this ${what}`);
-  if (access === 'manage' && permission !== 'owner') throw forbidden(`Only the owner of this ${what} can do that`);
+  if (!permission) throw notFound(what === 'folder' ? 'Folder not found' : 'Note not found', `${what}_not_found`);
+  if (access === 'write' && !canEdit(permission)) throw forbidden(`You can only view this ${what}`, `${what}_view_only`);
+  if (access === 'manage' && permission !== 'owner') throw forbidden(`Only the owner of this ${what} can do that`, `${what}_owner_only`);
 }
 
 export function getFolderFor(db: Db, viewer: Viewer, folderId: string, access: Access): FolderRow & { permission: Permission } {
@@ -109,7 +109,7 @@ export function getTrashedFolderFor(db: Db, viewer: Viewer, folderId: string): F
     .from(folders)
     .where(and(eq(folders.id, folderId), eq(folders.ownerId, viewer.id), isNotNull(folders.deletedAt)))
     .get();
-  if (!row || hiddenFolderIds(db, viewer).has(row.id)) throw notFound('Folder not found in trash');
+  if (!row || hiddenFolderIds(db, viewer).has(row.id)) throw notFound('Folder not found in trash', 'trash_folder_not_found');
   return row;
 }
 
@@ -119,6 +119,6 @@ export function getTrashedNoteFor(db: Db, viewer: Viewer, noteId: string): NoteR
     .from(notes)
     .where(and(eq(notes.id, noteId), eq(notes.ownerId, viewer.id), isNotNull(notes.deletedAt)))
     .get();
-  if (!row || (row.folderId && hiddenFolderIds(db, viewer).has(row.folderId))) throw notFound('Note not found in trash');
+  if (!row || (row.folderId && hiddenFolderIds(db, viewer).has(row.folderId))) throw notFound('Note not found in trash', 'trash_note_not_found');
   return row;
 }

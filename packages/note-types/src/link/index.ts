@@ -3,8 +3,6 @@ import { defineNoteType, NoteContentError } from '../define';
 
 export const linkType = defineNoteType({
   id: 'link',
-  label: 'Link',
-  description: 'Bookmark a web page with preview',
   version: 1,
   schema: z.object({
     /** May be empty or invalid while the user is typing; only valid http(s) URLs are fetched. */
@@ -13,7 +11,7 @@ export const linkType = defineNoteType({
     description: z.string().max(100_000),
   }),
   createDefault: () => ({ url: '', description: '' }),
-  missing: (c) => (parseHttpUrl(c.url) ? undefined : 'Enter a web address'),
+  missing: (c) => (parseHttpUrl(c.url) ? undefined : 'url'),
   toSearchText: (c) => [c.url, c.description].filter(Boolean).join('\n'),
   toFile: (c, title) => ({
     ext: 'md',
@@ -25,7 +23,7 @@ export const linkType = defineNoteType({
   fromFile: (text, ext) => {
     const raw = ext === 'url' ? /^URL=(.+)$/im.exec(text)?.[1] : /<string>([^<]+)<\/string>/i.exec(text)?.[1];
     const url = raw && parseHttpUrl(raw.replace(/&amp;/g, '&'));
-    if (!url) throw new NoteContentError('No web address found');
+    if (!url) throw new NoteContentError('No web address found', 'no_web_address');
     return { url: url.toString(), description: '' };
   },
 });

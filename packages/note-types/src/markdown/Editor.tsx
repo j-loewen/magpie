@@ -3,6 +3,7 @@ import { Box, Group, SegmentedControl, Text, Typography } from '@mantine/core';
 import { useLocalStorage, useMediaQuery } from '@mantine/hooks';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { languages } from '@codemirror/language-data';
+import { useTranslation } from 'react-i18next';
 import { CodeMirror } from '../editor-kit/CodeMirror';
 import { renderMarkdown } from '../editor-kit/markdown-render';
 import type { NoteEditorProps } from '../editor-kit/types';
@@ -13,6 +14,7 @@ type Mode = 'edit' | 'split' | 'preview';
 const pane = { flex: 1, minWidth: 0, minHeight: 0, overflow: 'auto' } as const;
 
 export default function MarkdownEditor({ value, onChange, readOnly, colorScheme }: NoteEditorProps<MarkdownContent>) {
+  const { t } = useTranslation();
   const [stored, setStored] = useLocalStorage<Mode>({ key: 'notes.markdown.mode', defaultValue: 'split' });
   const wide = useMediaQuery('(min-width: 62em)', true);
   // Read-only notes only make sense as a preview; split needs a wide screen.
@@ -32,9 +34,9 @@ export default function MarkdownEditor({ value, onChange, readOnly, colorScheme 
             value={mode}
             onChange={(v) => setStored(v as Mode)}
             data={[
-              { label: 'Edit', value: 'edit' },
-              ...(wide ? [{ label: 'Split', value: 'split' }] : []),
-              { label: 'Preview', value: 'preview' },
+              { label: t('noteTypes.markdown.edit'), value: 'edit' },
+              ...(wide ? [{ label: t('noteTypes.markdown.split'), value: 'split' }] : []),
+              { label: t('noteTypes.markdown.preview'), value: 'preview' },
             ]}
           />
         </Group>
@@ -65,7 +67,7 @@ export default function MarkdownEditor({ value, onChange, readOnly, colorScheme 
               </Typography>
             ) : (
               <Text c="dimmed" fs="italic">
-                Nothing to preview yet.
+                {t('noteTypes.markdown.empty')}
               </Text>
             )}
           </Box>

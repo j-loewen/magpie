@@ -143,6 +143,8 @@ describe('unlocking', () => {
     const res = await alice.post('/api/privacy/unlock', { secret: '2468' });
     expect(res.statusCode).toBe(429);
     expect(res.json().message).toMatch(/Try again in 1 minute/);
+    expect(res.json()).toMatchObject({ error: 'locked_out', params: { count: 1 } });
+    expect((await alice.put('/api/privacy/secret', { kind: 'pin', secret: '12x4', accountPassword: 'password123' })).json()).toMatchObject({ error: 'pin_format' });
     expect((await alice.get('/api/privacy')).json().lockedOutUntil).not.toBeNull();
   });
 });

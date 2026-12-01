@@ -1,3 +1,5 @@
+import type { ErrorInfo } from './errors';
+
 /** Page information fetched by the server for a link note (NoteDto.meta for type "link"). */
 export interface LinkMetaDto {
   /**
@@ -22,6 +24,8 @@ export interface LinkMetaDto {
   faviconUrl?: string;
   /** Parsed JSON-LD blocks (@graph flattened). */
   jsonLd?: unknown[];
+  /** In English; `errorInfo` has the same for translating (missing for errors stored by older versions). */
   error?: string;
+  errorInfo?: ErrorInfo;
   fetchedAt?: string;
 }

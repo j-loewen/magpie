@@ -26,8 +26,8 @@ export function privacyStatus(db: Db, user: UserRow, session: SessionRow): Priva
 
 async function confirmAccountPassword(user: UserRow, password: string) {
   // Accounts made through GitHub/OIDC have no password until they set one in Settings.
-  if (!user.passwordHash) throw badRequest('Set an account password first (Settings → Password)');
-  if (!(await verifyPassword(user.passwordHash, password))) throw badRequest('Your account password is wrong');
+  if (!user.passwordHash) throw badRequest('Set an account password first (Settings → Password)', 'needs_account_password');
+  if (!(await verifyPassword(user.passwordHash, password))) throw badRequest('Your account password is wrong', 'wrong_account_password');
 }
 
 /** Set or change the PIN/password. Requires the account password, so an unattended session cannot change it. */
@@ -58,16 +58,18 @@ const lockoutMinutes = (failures: number) => Math.min(60, 2 ** (Math.floor(failu
 
 export async function unlock(db: Db, user: UserRow, session: SessionRow, secret: string, minutes: number) {
   const row = privacyRow(db, user.id);
-  if (!row) throw badRequest('No PIN or password is set for private folders');
+  if (!row) throw badRequest('No PIN or password is set for private folders', 'no_secret');
   if (row.lockedUntil && row.lockedUntil.getTime() > Date.now()) {
     const wait = Math.ceil((row.lockedUntil.getTime() - Date.now()) / MINUTE);
-    throw new HttpError(429, 'locked_out', `Too many wrong attempts. Try again in ${wait} minute${wait === 1 ? '' : 's'}.`);
+    throw new HttpError(429, 'locked_out', `Too many wrong attempts. Try again in ${wait} minute${wait === 1 ? '' : 's'}.`, {
+      params: { count: wait },
+    });
   }
   if (!(await verifyPassword(row.secretHash, secret))) {
     const failures = row.failedAttempts + 1;
     const lockedUntil = failures % 5 === 0 ? new Date(Date.now() + lockoutMinutes(failures) * MINUTE) : row.lockedUntil;
     db.update(userPrivacy).set({ failedAttempts: failures, lockedUntil }).where(eq(userPrivacy.userId, user.id)).run();
-    throw badRequest(row.kind === 'pin' ? 'Wrong PIN' : 'Wrong password');
+    throw row.kind === 'pin' ? badRequest('Wrong PIN', 'wrong_pin') : badRequest('Wrong password', 'wrong_password');
   }
   db.update(userPrivacy).set({ failedAttempts: 0, lockedUntil: null }).where(eq(userPrivacy.userId, user.id)).run();
   return setUnlockedUntil(db, session, new Date(Date.now() + minutes * MINUTE));

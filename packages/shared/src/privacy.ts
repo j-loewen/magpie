@@ -1,9 +1,10 @@
 import { z } from 'zod';
+import { rule } from './errors';
 
 export const SECRET_KINDS = ['pin', 'password'] as const;
 export type SecretKind = (typeof SECRET_KINDS)[number];
 
-const pin = z.string().regex(/^\d{4,12}$/, 'A PIN is 4 to 12 digits');
+const pin = z.string().refine((v) => /^\d{4,12}$/.test(v), rule('A PIN is 4 to 12 digits', 'pin_format'));
 const password = z.string().min(4, 'At least 4 characters').max(128, 'At most 128 characters');
 
 /** Set or change the private-folder secret. Always confirmed with the account password. */

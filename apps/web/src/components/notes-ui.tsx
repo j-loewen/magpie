@@ -1,7 +1,8 @@
 import { useEffect, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import { Anchor, Button, Group, Menu, Modal, Select, Stack, Text, TextInput, ThemeIcon, Tooltip, type AnchorProps } from '@mantine/core';
 import { IconChevronDown, IconFileText, IconFileUnknown, IconPlus } from '@tabler/icons-react';
-import { clientNoteTypes, getClientNoteType } from '@notes/note-types/client';
+import { useTranslation } from 'react-i18next';
+import { clientNoteTypes, getClientNoteType, noteTypeLabel } from '@notes/note-types/client';
 import { canEdit } from '@notes/shared';
 import { useMe } from '../auth';
 import { useFolderIndex } from '../data';
@@ -10,10 +11,11 @@ import { getNoteIcon, readableOn } from '../lib/note-icons';
 import { AnchorLink } from './links';
 
 export function NoteTypeIcon({ type, size = 28 }: { type: string; size?: number }) {
-  const t = getClientNoteType(type);
-  const Icon = t?.icon ?? IconFileUnknown;
+  useTranslation(); // The label follows the language.
+  const def = getClientNoteType(type);
+  const Icon = def?.icon ?? IconFileUnknown;
   return (
-    <ThemeIcon variant="light" color={t?.color ?? 'gray'} size={size} radius="md" aria-label={t?.def.label ?? type}>
+    <ThemeIcon variant="light" color={def?.color ?? 'gray'} size={size} radius="md" aria-label={noteTypeLabel(type)}>
       <Icon size={Math.round(size * 0.6)} stroke={1.7} />
     </ThemeIcon>
   );
@@ -32,14 +34,15 @@ export interface NoteIconSource {
  * on the chosen colour.
  */
 export function NoteIcon({ note, size = 28 }: { note: NoteIconSource; size?: number }) {
-  const t = getClientNoteType(note.type);
+  useTranslation(); // The label follows the language.
+  const def = getClientNoteType(note.type);
   const chosen = getNoteIcon(note.icon);
-  const image = chosen ? undefined : t?.defaultIconImage?.(note.meta);
+  const image = chosen ? undefined : def?.defaultIconImage?.(note.meta);
   // Favicons that fail to load fall back to the type icon.
   const [broken, setBroken] = useState<string>();
   const showImage = image !== undefined && image !== broken;
-  const Glyph = chosen?.Icon ?? t?.icon ?? IconFileUnknown;
-  const label = t?.def.label ?? note.type;
+  const Glyph = chosen?.Icon ?? def?.icon ?? IconFileUnknown;
+  const label = noteTypeLabel(note.type);
   const content = showImage ? (
     <img
       src={image}
@@ -61,7 +64,7 @@ export function NoteIcon({ note, size = 28 }: { note: NoteIconSource; size?: num
     );
   }
   return (
-    <ThemeIcon variant={showImage ? 'default' : 'light'} color={t?.color ?? 'gray'} size={size} radius="md" aria-label={label}>
+    <ThemeIcon variant={showImage ? 'default' : 'light'} color={def?.color ?? 'gray'} size={size} radius="md" aria-label={label}>
       {content}
     </ThemeIcon>
   );
@@ -69,15 +72,16 @@ export function NoteIcon({ note, size = 28 }: { note: NoteIconSource; size?: num
 
 /** Small type icon without background, e.g. in the footer of note cards. */
 export function NoteTypeGlyph({ type, size = 14 }: { type: string; size?: number }) {
-  const t = getClientNoteType(type);
-  const Icon = t?.icon ?? IconFileUnknown;
-  const label = t?.def.label ?? type;
+  useTranslation(); // The label follows the language.
+  const def = getClientNoteType(type);
+  const Icon = def?.icon ?? IconFileUnknown;
+  const label = noteTypeLabel(type);
   return (
     <Tooltip label={label} openDelay={400}>
       <Icon
         size={size}
         stroke={1.8}
-        color={`var(--mantine-color-${t?.color ?? 'gray'}-text)`}
+        color={`var(--mantine-color-${def?.color ?? 'gray'}-text)`}
         aria-label={label}
         style={{ flexShrink: 0 }}
       />
@@ -87,6 +91,7 @@ export function NoteTypeGlyph({ type, size = 14 }: { type: string; size?: number
 
 /** "New note ▾" button listing every registered note type. */
 export function NewNoteMenu({ folderId, compact }: { folderId: string | null; compact?: boolean }) {
+  const { t } = useTranslation();
   const dialog = useNoteDialog();
   // Opens an unsaved draft; it is created on the server once it has a name (see useNoteDraft).
   const make = (type: string) => dialog.openNew(type, folderId);
@@ -97,19 +102,19 @@ export function NewNoteMenu({ folderId, compact }: { folderId: string | null; co
           size={compact ? 'xs' : 'sm'}
           leftSection={<IconPlus size={16} />}
           rightSection={<IconChevronDown size={14} />}
-          aria-label="New note"
+          aria-label={t('notes.newNote')}
         >
-          New
+          {t('notes.new')}
         </Button>
       </Menu.Target>
       <Menu.Dropdown>
-        {clientNoteTypes.map((t) => (
-          <Menu.Item key={t.def.id} leftSection={<NoteTypeIcon type={t.def.id} size={26} />} onClick={() => make(t.def.id)}>
+        {clientNoteTypes.map(({ def: { id } }) => (
+          <Menu.Item key={id} leftSection={<NoteTypeIcon type={id} size={26} />} onClick={() => make(id)}>
             <Text size="sm" fw={500}>
-              {t.def.label}
+              {noteTypeLabel(id)}
             </Text>
             <Text size="xs" c="dimmed">
-              {t.def.description}
+              {t(`noteTypes.${id}.description`)}
             </Text>
           </Menu.Item>
         ))}
@@ -122,9 +127,9 @@ export function NewNoteMenu({ folderId, compact }: { folderId: string | null; co
 export function NameModal({
   opened,
   title,
-  label = 'Name',
+  label,
   initial = '',
-  submitLabel = 'Save',
+  submitLabel,
   loading,
   onClose,
   onSubmit,
@@ -138,6 +143,7 @@ export function NameModal({
   onClose: () => void;
   onSubmit: (value: string) => void;
 }) {
+  const { t } = useTranslation();
   const [value, setValue] = useState(initial);
   useEffect(() => {
     if (opened) setValue(initial);
@@ -150,13 +156,13 @@ export function NameModal({
     <Modal opened={opened} onClose={onClose} title={title}>
       <form onSubmit={submit}>
         <Stack>
-          <TextInput label={label} required maxLength={120} data-autofocus value={value} onChange={(e) => setValue(e.currentTarget.value)} />
+          <TextInput label={label ?? t('common.name')} required maxLength={120} data-autofocus value={value} onChange={(e) => setValue(e.currentTarget.value)} />
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button type="submit" loading={loading} disabled={!value.trim()}>
-              {submitLabel}
+              {submitLabel ?? t('common.save')}
             </Button>
           </Group>
         </Stack>
@@ -188,6 +194,7 @@ export function MoveModal({
   onClose: () => void;
   onMove: (folderId: string | null) => void;
 }) {
+  const { t } = useTranslation();
   const index = useFolderIndex();
   const { data: me } = useMe();
   const [target, setTarget] = useState<string>(currentFolderId ?? ROOT);
@@ -196,7 +203,7 @@ export function MoveModal({
   }, [opened, currentFolderId]);
 
   const options = [
-    ...(ownerId === me?.id ? [{ value: ROOT, label: 'Home (top level)' }] : []),
+    ...(ownerId === me?.id ? [{ value: ROOT, label: t('move.home') }] : []),
     ...[...index.byId.values()]
       .filter((f) => f.ownerId === ownerId && canEdit(f.permission))
       .filter((f) => !excludeFolderId || !index.isWithin(f.id, excludeFolderId))
@@ -208,7 +215,7 @@ export function MoveModal({
     <Modal opened={opened} onClose={onClose} title={title}>
       <Stack>
         <Select
-          label="Destination"
+          label={t('move.destination')}
           data={options}
           value={target}
           onChange={(v) => setTarget(v ?? ROOT)}
@@ -219,14 +226,14 @@ export function MoveModal({
         />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             loading={loading}
             disabled={(target === ROOT ? null : target) === currentFolderId}
             onClick={() => onMove(target === ROOT ? null : target)}
           >
-            Move
+            {t('move.submit')}
           </Button>
         </Group>
       </Stack>
@@ -277,11 +284,12 @@ export function NoteTitleLink({ note, ...props }: TitleLinkProps) {
 
 /** "Open note" for notes whose list click goes elsewhere (link notes); nothing for other notes. */
 export function OpenNoteMenuItem({ note }: { note: NoteTarget }) {
+  const { t } = useTranslation();
   const dialog = useNoteDialog();
   if (!noteOpenUrl(note)) return null;
   return (
     <Menu.Item leftSection={<IconFileText size={16} />} onClick={() => dialog.open(note.id)}>
-      Open note
+      {t('notes.open')}
     </Menu.Item>
   );
 }

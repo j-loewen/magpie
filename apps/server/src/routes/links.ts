@@ -21,7 +21,7 @@ export async function linkRoutes(
     const note = getNoteFor(db, viewer, req.params.id, 'write');
     if (note.type !== 'link') throw badRequest('Only link notes have page information');
     const url = parseHttpUrl((note.content as LinkContent).url);
-    if (!url) throw badRequest('The note has no valid http(s) link');
+    if (!url) throw badRequest('The note has no valid http(s) link', 'link_invalid');
     previews.forget(url.toString());
     return previews.refresh(note.id, url.toString()) ?? { status: 'disabled', url: url.toString() };
   });
@@ -31,7 +31,7 @@ export async function linkRoutes(
     requireViewer(req);
     const { url: raw } = parse(titleBody, req.body);
     const url = parseHttpUrl(raw);
-    if (!url) throw badRequest('Not a valid http(s) link');
+    if (!url) throw badRequest('Not a valid http(s) link', 'link_invalid');
     const title = await previews.lookupTitle(url.toString());
     return title ? { title } : {};
   });

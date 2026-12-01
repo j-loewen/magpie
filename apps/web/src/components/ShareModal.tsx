@@ -3,12 +3,8 @@ import { ActionIcon, Avatar, Button, Group, Loader, Modal, Select, Stack, Text, 
 import { IconUserPlus, IconX } from '@tabler/icons-react';
 import type { SharePermission } from '@notes/shared';
 import { useShareActions, useShares, useUsers } from '../data';
+import { useTranslation } from 'react-i18next';
 import { notifyError } from '../lib/notify';
-
-const PERMISSIONS = [
-  { value: 'view', label: 'Can view' },
-  { value: 'edit', label: 'Can edit' },
-];
 
 export interface ShareTarget {
   kind: 'folder' | 'note';
@@ -18,14 +14,20 @@ export interface ShareTarget {
 
 /** Owner's dialog: who has access, add people, change or remove their permission. */
 export function ShareModal({ target, onClose }: { target: ShareTarget | null; onClose: () => void }) {
+  const { t } = useTranslation();
   return (
-    <Modal opened={target !== null} onClose={onClose} title={target ? `Share "${target.name}"` : ''} size="md">
+    <Modal opened={target !== null} onClose={onClose} title={target ? t('share.title', { name: target.name }) : ''} size="md">
       {target && <ShareBody key={`${target.kind}-${target.id}`} target={target} />}
     </Modal>
   );
 }
 
 function ShareBody({ target }: { target: ShareTarget }) {
+  const { t } = useTranslation();
+  const permissions = [
+    { value: 'view', label: t('permissions.canView') },
+    { value: 'edit', label: t('permissions.edit') },
+  ];
   const users = useUsers();
   const shares = useShares(target.kind, target.id);
   const { share, unshare } = useShareActions(target.kind, target.id);
@@ -45,47 +47,45 @@ function ShareBody({ target }: { target: ShareTarget }) {
   return (
     <Stack>
       <Text size="sm" c="dimmed">
-        {target.kind === 'folder'
-          ? 'People you add see this folder with all its subfolders and notes under "Shared with me". Only you can delete it or change sharing.'
-          : 'People you add see this note under "Shared with me". Only you can delete it or change sharing.'}
+        {target.kind === 'folder' ? t('share.folderHint') : t('share.noteHint')}
       </Text>
 
       <Group gap="xs" align="flex-end" wrap="nowrap">
         <Select
           style={{ flex: 1 }}
-          label="Add people"
-          placeholder={candidates.length ? 'Choose a user' : users.isPending ? 'Loading…' : 'No other users'}
+          label={t('share.add')}
+          placeholder={candidates.length ? t('share.choose') : users.isPending ? t('common.loading') : t('share.noUsers')}
           data={candidates}
           value={userId}
           onChange={setUserId}
           searchable
-          nothingFoundMessage="No matching user"
+          nothingFoundMessage={t('share.noMatch')}
           disabled={candidates.length === 0}
           comboboxProps={{ withinPortal: false }}
         />
         <Select
           w={120}
-          data={PERMISSIONS}
+          data={permissions}
           value={permission}
           onChange={(v) => v && setPermission(v as SharePermission)}
           allowDeselect={false}
-          aria-label="Permission"
+          aria-label={t('share.permission')}
           comboboxProps={{ withinPortal: false }}
         />
         <Button leftSection={<IconUserPlus size={16} />} onClick={add} disabled={!userId} loading={share.isPending}>
-          Share
+          {t('share.submit')}
         </Button>
       </Group>
 
       <Stack gap={6}>
         <Text size="sm" fw={500}>
-          People with access
+          {t('share.people')}
         </Text>
         {shares.isPending ? (
           <Loader size="sm" />
         ) : shares.data?.length === 0 ? (
           <Text size="sm" c="dimmed">
-            Not shared with anyone yet.
+            {t('share.none')}
           </Text>
         ) : (
           shares.data?.map((s) => (
@@ -102,18 +102,18 @@ function ShareBody({ target }: { target: ShareTarget }) {
               <Select
                 w={120}
                 size="xs"
-                data={PERMISSIONS}
+                data={permissions}
                 value={s.permission}
                 allowDeselect={false}
-                aria-label={`Permission for ${s.user.username}`}
+                aria-label={t('share.permissionFor', { name: s.user.username })}
                 onChange={(v) => v && share.mutate({ userId: s.user.id, permission: v as SharePermission }, { onError: notifyError })}
                 comboboxProps={{ withinPortal: false }}
               />
-              <Tooltip label="Stop sharing">
+              <Tooltip label={t('share.stop')}>
                 <ActionIcon
                   variant="subtle"
                   color="gray"
-                  aria-label={`Stop sharing with ${s.user.username}`}
+                  aria-label={t('share.stopWith', { name: s.user.username })}
                   onClick={() => unshare.mutate(s.user.id, { onError: notifyError })}
                 >
                   <IconX size={16} />

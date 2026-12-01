@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { rule } from '@notes/shared';
 import { cleanText, defineNoteType } from '../define';
 import { docToMarkdown, docToText, linkParagraph, textToDoc, type RichMark, type RichNode } from './rich';
 
@@ -34,13 +35,13 @@ const fromPlain = (value: unknown) =>
 /** Reject huge or very deep documents before the recursive schema walks them. */
 function checkSize(value: unknown, ctx: z.core.$RefinementCtx) {
   if (JSON.stringify(value ?? null).length > MAX_JSON_LENGTH) {
-    return ctx.addIssue({ code: 'custom', message: 'The text is too long' });
+    return ctx.addIssue({ code: 'custom', ...rule('The text is too long', 'text_too_long') });
   }
   const stack: { node: unknown; depth: number }[] = [{ node: (value as { doc?: unknown } | null)?.doc, depth: 0 }];
   while (stack.length) {
     const { node, depth } = stack.pop()!;
     if (!node || typeof node !== 'object') continue;
-    if (depth > MAX_DEPTH) return ctx.addIssue({ code: 'custom', message: 'The text is nested too deeply' });
+    if (depth > MAX_DEPTH) return ctx.addIssue({ code: 'custom', ...rule('The text is nested too deeply', 'text_too_deep') });
     const kids = (node as { content?: unknown }).content;
     if (Array.isArray(kids)) for (const k of kids) stack.push({ node: k, depth: depth + 1 });
   }
@@ -48,8 +49,6 @@ function checkSize(value: unknown, ctx: z.core.$RefinementCtx) {
 
 export const textType = defineNoteType<TextContent>({
   id: 'text',
-  label: 'Text',
-  description: 'Formatted text',
   version: 2,
   schema: z.preprocess(
     (value, ctx) => {

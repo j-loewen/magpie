@@ -1,11 +1,11 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { loginSchema, registerSchema, SSO_PROVIDERS, ssoStartSchema, type AuthStatus, type SsoProvider } from '@notes/shared';
+import { loginSchema, registerSchema, SSO_PROVIDERS, ssoStartSchema, type AuthStatus, type ErrorInfo, type SsoProvider } from '@notes/shared';
 import type { AppConfig } from '../config';
 import type { Db } from '../db';
 import { DUMMY_HASH, verifyPassword } from '../auth/password';
 import { createSession, deleteSession } from '../auth/sessions';
 import { SsoError, type SsoService } from '../auth/sso';
-import { badRequest, notFound, parse, unauthorized } from '../lib/errors';
+import { badRequest, HttpError, notFound, parse, unauthorized } from '../lib/errors';
 import { clearSessionCookie, requireUser, setSessionCookie } from '../plugins/auth';
 import {
   countUsers,
@@ -34,7 +34,7 @@ const safeReturnTo = (value: string | undefined) => (value && /^\/(?![/\\])/.tes
 export async function authRoutes(app: FastifyInstance, { db, config, sso }: { db: Db; config: AppConfig; sso: SsoService }) {
   const provider = (raw: string): SsoProvider => {
     const p = SSO_PROVIDERS.find((id) => id === raw);
-    if (!p || !sso.isEnabled(p)) throw notFound('This sign-in method is not set up on this server');
+    if (!p || !sso.isEnabled(p)) throw notFound('This sign-in method is not set up on this server', 'sso_not_set_up');
     return p;
   };
   const signIn = (reply: FastifyReply, userId: string, userAgent: string | undefined) => {
@@ -59,7 +59,7 @@ export async function authRoutes(app: FastifyInstance, { db, config, sso }: { db
     const user = findUserByUsername(db, input.username);
     // Accounts without a password (made through a provider) never match, in the same time.
     const ok = await verifyPassword(user?.passwordHash || DUMMY_HASH, input.password);
-    if (!user || !user.passwordHash || !ok) throw unauthorized('Wrong username or password');
+    if (!user || !user.passwordHash || !ok) throw unauthorized('Wrong username or password', 'wrong_login');
     signIn(reply, user.id, req.headers['user-agent']);
     return toUserDto(user);
   });
@@ -81,7 +81,7 @@ export async function authRoutes(app: FastifyInstance, { db, config, sso }: { db
     try {
       started = await sso.start(p, { mode: input.mode, userId, returnTo: safeReturnTo(input.returnTo) });
     } catch (err) {
-      if (err instanceof SsoError) throw badRequest(err.message);
+      if (err instanceof SsoError) throw badRequest(err.message, err.info?.code, { params: err.info?.params });
       throw err;
     }
     reply.setCookie(STATE_COOKIE, started.state, {
@@ -101,14 +101,17 @@ export async function authRoutes(app: FastifyInstance, { db, config, sso }: { db
     const state = query.get('state') ?? '';
     const cookieState = req.cookies[STATE_COOKIE];
     reply.clearCookie(STATE_COOKIE, { path: STATE_PATH, httpOnly: true, sameSite: 'lax', secure: config.cookieSecure });
-    const fail = (mode: 'login' | 'link', message: string) =>
-      reply.redirect(`${mode === 'link' ? '/settings' : '/login'}?${new URLSearchParams({ sso_error: message })}`);
+    // `info` lets the app show the error in the user's language (messages from the provider have none).
+    const fail = (mode: 'login' | 'link', message: string, info?: ErrorInfo) =>
+      reply.redirect(
+        `${mode === 'link' ? '/settings' : '/login'}?${new URLSearchParams({ sso_error: message, ...(info && { sso_info: JSON.stringify(info) }) })}`,
+      );
 
     const p = SSO_PROVIDERS.find((id) => id === req.params.provider);
     // Each attempt is used up by its first callback, and only counts in the browser that started it.
     const pending = p && state ? sso.take(state, p) : undefined;
     if (!p || !pending || cookieState !== state) {
-      return fail('login', 'The sign-in expired or was started in another browser. Please try again.');
+      return fail('login', 'The sign-in expired or was started in another browser. Please try again.', { code: 'sso_expired' });
     }
 
     let identity;
@@ -116,17 +119,20 @@ export async function authRoutes(app: FastifyInstance, { db, config, sso }: { db
       identity = await sso.finish(pending, state, query);
     } catch (err) {
       if (!(err instanceof SsoError)) req.log.error({ err }, 'sign-in callback failed');
-      return fail(pending.mode, err instanceof SsoError ? err.message : 'Sign-in failed');
+      return err instanceof SsoError ? fail(pending.mode, err.message, err.info) : fail(pending.mode, 'Sign-in failed', { code: 'sso_failed' });
     }
     const name = sso.name(p);
 
     if (pending.mode === 'link') {
       // Still signed in as the user who started connecting the account.
-      if (req.auth?.user.id !== pending.userId) return fail('link', 'You were signed out meanwhile. Please sign in and try again.');
+      if (req.auth?.user.id !== pending.userId) {
+        return fail('link', 'You were signed out meanwhile. Please sign in and try again.', { code: 'sso_signed_out' });
+      }
       try {
         linkIdentity(db, pending.userId!, identity);
       } catch (err) {
-        return fail('link', err instanceof Error ? err.message : 'Could not connect the account');
+        if (err instanceof HttpError) return fail('link', err.message, { code: err.code, params: err.params });
+        return fail('link', err instanceof Error ? err.message : 'Could not connect the account', { code: 'sso_link_failed' });
       }
       return reply.redirect(`/settings?${new URLSearchParams({ sso_linked: p })}`);
     }
@@ -137,6 +143,7 @@ export async function authRoutes(app: FastifyInstance, { db, config, sso }: { db
       return fail(
         'login',
         `No account is connected to this ${name} account. Sign in with your password, then connect ${name} under Settings → Sign-in methods.`,
+        { code: 'sso_no_account', params: { name } },
       );
     }
     signIn(reply, user.id, req.headers['user-agent']);
@@ -150,7 +157,7 @@ export async function authRoutes(app: FastifyInstance, { db, config, sso }: { db
   app.delete<ProviderParams>('/api/me/identities/:provider', async (req, reply) => {
     const { user } = requireUser(req);
     const p = SSO_PROVIDERS.find((id) => id === req.params.provider);
-    if (!p) throw notFound('Not connected');
+    if (!p) throw notFound('Not connected', 'not_connected');
     unlinkIdentity(db, user, p);
     return reply.code(204).send();
   });

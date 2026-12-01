@@ -3,9 +3,10 @@ import { useNavigate } from '@tanstack/react-router';
 import { ActionIcon, Center, Group, Loader, Mark, Paper, Stack, Text, TextInput, Title, Tooltip } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { IconFileText, IconSearch } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
 import { useFolderIndex, useSearch } from '../data';
 import { NoteIcon, NoteTitleLink, noteOpenUrl } from '../components/notes-ui';
-import { StatusBar, StatusText, countLabel } from '../components/StatusBar';
+import { StatusBar, StatusText } from '../components/StatusBar';
 import { noteTitle, relativeTime } from '../lib/format';
 import { useNoteDialog } from '../lib/note-dialog';
 
@@ -22,6 +23,7 @@ function Snippet({ text }: { text: string }) {
 }
 
 export function SearchPage({ q }: { q: string }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const dialog = useNoteDialog();
   const index = useFolderIndex();
@@ -39,14 +41,14 @@ export function SearchPage({ q }: { q: string }) {
     <Stack maw={860}>
       {debounced.trim() && results.data && (
         <StatusBar>
-          <StatusText>{countLabel(results.data.length, 'result')}</StatusText>
+          <StatusText>{t('search.results', { count: results.data.length })}</StatusText>
         </StatusBar>
       )}
-      <Title order={2}>Search</Title>
+      <Title order={2}>{t('nav.search')}</Title>
       <TextInput
         size="md"
         autoFocus
-        placeholder="Search titles and content"
+        placeholder={t('search.placeholder')}
         leftSection={<IconSearch size={18} />}
         rightSection={results.isFetching ? <Loader size="xs" /> : null}
         value={input}
@@ -54,11 +56,11 @@ export function SearchPage({ q }: { q: string }) {
       />
       {!debounced.trim() ? (
         <Text c="dimmed" size="sm">
-          Type to search all your notes. Words are matched by prefix, so "plan" also finds "planning".
+          {t('search.hint')}
         </Text>
       ) : results.data && results.data.length === 0 ? (
         <Center py="xl">
-          <Text c="dimmed">No notes match "{debounced}".</Text>
+          <Text c="dimmed">{t('search.noMatch', { query: debounced })}</Text>
         </Center>
       ) : (
         <Stack gap="xs">
@@ -74,8 +76,8 @@ export function SearchPage({ q }: { q: string }) {
                     </NoteTitleLink>
                     <Text size="xs" c="dimmed">
                       {/* ownerName is only set for other people's notes. */}
-                      {[r.ownerName ? 'Shared with me' : 'Home', ...path].join(' / ')}
-                      {r.ownerName && ` · shared by ${r.ownerName}`} · edited {relativeTime(r.updatedAt)}
+                      {[r.ownerName ? t('nav.shared') : t('nav.home'), ...path].join(' / ')}
+                      {r.ownerName && ` · ${t('search.sharedBy', { name: r.ownerName })}`} · {t('search.edited', { time: relativeTime(r.updatedAt) })}
                     </Text>
                     {r.snippet && (
                       <Text size="sm" mt={4} ff={r.type === 'code' ? 'monospace' : undefined} style={{ overflowWrap: 'anywhere' }}>
@@ -85,8 +87,8 @@ export function SearchPage({ q }: { q: string }) {
                   </div>
                   {/* Link notes: the name opens the web page; this opens the note. */}
                   {noteOpenUrl(r) && (
-                    <Tooltip label="Open note">
-                      <ActionIcon variant="subtle" color="gray" aria-label="Open note" onClick={() => dialog.open(r.id)}>
+                    <Tooltip label={t('notes.open')}>
+                      <ActionIcon variant="subtle" color="gray" aria-label={t('notes.open')} onClick={() => dialog.open(r.id)}>
                         <IconFileText size={16} />
                       </ActionIcon>
                     </Tooltip>

@@ -21,6 +21,7 @@ import {
   IconTrash,
   IconUsersGroup,
 } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
 import { canEdit, type FolderDto } from '@notes/shared';
 import { useMe } from '../auth';
 import { useFolderIndex, type FolderIndex } from '../data';
@@ -37,6 +38,7 @@ function toNodes(index: FolderIndex, folders: FolderDto[]): TreeNodeData[] {
 }
 
 export function FolderTree({ onNavigate }: { onNavigate?: () => void }) {
+  const { t } = useTranslation();
   const index = useFolderIndex();
   const actions = useActions();
   const navigate = useNavigate();
@@ -62,10 +64,10 @@ export function FolderTree({ onNavigate }: { onNavigate?: () => void }) {
     const mine = roots.filter((f) => f.ownerId === me?.id);
     const shared = roots.filter((f) => f.ownerId !== me?.id);
     return [
-      { value: ROOT, label: 'Home', children: toNodes(index, mine) },
-      ...(shared.length ? [{ value: SHARED, label: 'Shared with me', children: toNodes(index, shared) }] : []),
+      { value: ROOT, label: t('nav.home'), children: toNodes(index, mine) },
+      ...(shared.length ? [{ value: SHARED, label: t('nav.shared'), children: toNodes(index, shared) }] : []),
     ];
-  }, [index, me?.id]);
+  }, [index, me?.id, t]);
 
   // "Shared with me" only exists once something is shared; open it the first time it shows up.
   const hasShared = data.length > 1;
@@ -175,7 +177,7 @@ export function FolderTree({ onNavigate }: { onNavigate?: () => void }) {
               variant="transparent"
               color="gray"
               size="sm"
-              aria-label={isOpen ? 'Collapse' : 'Expand'}
+              aria-label={isOpen ? t('folders.collapse') : t('folders.expand')}
               style={{ visibility: hasChildren ? 'visible' : 'hidden' }}
               onClick={(e) => {
                 e.stopPropagation();
@@ -206,6 +208,7 @@ export function FolderMenuItems({
   /** Offer "New folder / subfolder" (false on the notes pane: folders are made in the sidebar). */
   newFolder?: boolean;
 }) {
+  const { t } = useTranslation();
   const actions = useActions();
   const owner = !folder || folder.permission === 'owner';
   const editable = !folder || canEdit(folder.permission);
@@ -213,23 +216,23 @@ export function FolderMenuItems({
     <>
       {newFolder && editable && (
         <Menu.Item leftSection={<IconFolderPlus size={16} />} onClick={() => actions.createFolder(folder?.id ?? null)}>
-          New {folder ? 'subfolder' : 'folder'}
+          {folder ? t('folders.newSubfolder') : t('folders.new')}
         </Menu.Item>
       )}
       {folder && (
         <>
           {owner && (
             <Menu.Item leftSection={<IconShare size={16} />} onClick={() => actions.share({ kind: 'folder', id: folder.id, name: folder.name })}>
-              Share…
+              {t('common.share')}
             </Menu.Item>
           )}
           {editable && (
             <>
               <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => actions.renameFolder(folder)}>
-                Rename
+                {t('folders.rename')}
               </Menu.Item>
               <Menu.Item leftSection={<IconArrowsMove size={16} />} onClick={() => actions.moveFolder(folder)}>
-                Move to…
+                {t('common.moveTo')}
               </Menu.Item>
             </>
           )}
@@ -237,18 +240,18 @@ export function FolderMenuItems({
             leftSection={folder.isPrivate ? <IconLockOpen size={16} /> : <IconLock size={16} />}
             onClick={() => actions.setFolderPrivate(folder, !folder.isPrivate)}
           >
-            {folder.isPrivate ? 'Make not private' : 'Make private'}
+            {folder.isPrivate ? t('folders.makeNotPrivate') : t('folders.makePrivate')}
           </Menu.Item>
         </>
       )}
       {(folder || (newFolder && editable)) && <Menu.Divider />}
       {editable && (
         <Menu.Item leftSection={<IconFileImport size={16} />} onClick={() => actions.importInto(folder?.id ?? null)}>
-          Import…
+          {t('common.import')}
         </Menu.Item>
       )}
       <Menu.Item leftSection={<IconFileExport size={16} />} onClick={() => actions.exportFolder(folder)}>
-        {folder ? 'Export as zip' : 'Export all as zip'}
+        {folder ? t('folders.export') : t('folders.exportAll')}
       </Menu.Item>
       {folder && (
         <>
@@ -257,14 +260,14 @@ export function FolderMenuItems({
               leftSection={<IconLogout2 size={16} />}
               onClick={() => actions.leaveShare({ kind: 'folder', id: folder.id, name: folder.name })}
             >
-              Remove from Shared with me
+              {t('common.leaveShare')}
             </Menu.Item>
           )}
           {owner && (
             <>
               <Menu.Divider />
               <Menu.Item color="red" leftSection={<IconTrash size={16} />} onClick={() => actions.trashFolder(folder)}>
-                Move to trash
+                {t('common.moveToTrash')}
               </Menu.Item>
             </>
           )}
@@ -275,6 +278,7 @@ export function FolderMenuItems({
 }
 
 function FolderMenu({ folder, isSharedRoot }: { folder: FolderDto | null; isSharedRoot: boolean }) {
+  const { t } = useTranslation();
   return (
     <Menu position="bottom-end" withinPortal>
       <Menu.Target>
@@ -283,7 +287,7 @@ function FolderMenu({ folder, isSharedRoot }: { folder: FolderDto | null; isShar
           variant="subtle"
           color="gray"
           size="sm"
-          aria-label="Folder actions"
+          aria-label={t('folders.actions')}
           onClick={(e) => e.stopPropagation()}
         >
           <IconDots size={14} />

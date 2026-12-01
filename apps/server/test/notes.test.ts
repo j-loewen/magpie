@@ -78,7 +78,7 @@ describe('notes', () => {
   });
 
   it('rejects unknown types, invalid content and notes without a name', async () => {
-    expect((await alice.post('/api/notes', { type: 'text', title: '  ' })).json().message).toBe('Enter a name');
+    expect((await alice.post('/api/notes', { type: 'text', title: '  ' })).json()).toMatchObject({ error: 'missing_name', message: 'Enter a name' });
     expect((await alice.post('/api/notes', { type: 'nope' })).statusCode).toBe(400);
     expect((await alice.post('/api/notes', { type: 'text', content: { text: 5 } })).statusCode).toBe(400);
     const n = await note(alice, { type: 'text' });
@@ -349,8 +349,6 @@ describe('search', () => {
 describe('note type content migrations', () => {
   const v2 = defineNoteType({
     id: 'demo',
-    label: 'Demo',
-    description: '',
     version: 3,
     schema: z.object({ body: z.string(), tags: z.array(z.string()) }),
     createDefault: () => ({ body: '', tags: [] }),

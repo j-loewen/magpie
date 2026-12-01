@@ -1,3 +1,6 @@
+import i18next from 'i18next';
+import { formatLocale } from '../i18n';
+
 /**
  * Facts from a page's schema.org data (JSON-LD, or what a site rule on the server derived from
  * the page), shown on link cards and in the link editor: price and rating of products; time,
@@ -24,15 +27,19 @@ export interface ProductFacts {
   reviews?: number;
 }
 
+const formatNumber = (n: number) => n.toLocaleString(formatLocale());
+/** "4.6" */
+const formatRating = (n: number) => n.toLocaleString(formatLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
 function formatPrice(value: number, currency: unknown): string {
   try {
     if (typeof currency === 'string' && /^[A-Z]{3}$/.test(currency)) {
-      return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(value);
+      return new Intl.NumberFormat(formatLocale(), { style: 'currency', currency }).format(value);
     }
   } catch {
     // Unknown currency code: fall through.
   }
-  return new Intl.NumberFormat(undefined, { minimumFractionDigits: value % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(value);
+  return new Intl.NumberFormat(formatLocale(), { minimumFractionDigits: value % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(value);
 }
 
 function priceOf(offers: unknown): string | undefined {
@@ -64,7 +71,7 @@ export function productFacts(jsonLd: unknown[] | undefined): ProductFacts | unde
 export function formatFacts(f: ProductFacts): string {
   const parts: string[] = [];
   if (f.price) parts.push(f.price);
-  if (f.rating) parts.push(`★ ${f.rating.toFixed(1)}${f.reviews ? ` (${f.reviews.toLocaleString()})` : ''}`);
+  if (f.rating) parts.push(`★ ${formatRating(f.rating)}${f.reviews ? ` (${formatNumber(f.reviews)})` : ''}`);
   return parts.join(' · ');
 }
 
@@ -93,7 +100,7 @@ export function durationMinutes(v: unknown): number | undefined {
 export function formatMinutes(total: number): string {
   const h = Math.floor(total / 60);
   const min = total % 60;
-  return [h && `${h} h`, min && `${min} min`].filter(Boolean).join(' ');
+  return [h && i18next.t('facts.hours', { n: h }), min && i18next.t('facts.minutes', { n: min })].filter(Boolean).join(' ');
 }
 
 /** recipeYield may be 4, "4", "4 servings" or ["2", "2 lattes"]: the descriptive form wins. */
@@ -101,7 +108,9 @@ function servingsOf(v: unknown): string | undefined {
   const all = [v].flat().map((x) => (typeof x === 'number' ? String(x) : typeof x === 'string' ? x.replace(/\s+/g, ' ').trim() : '')).filter(Boolean);
   const text = all.find((x) => /[a-z]/i.test(x)) ?? all[0];
   if (!text) return undefined;
-  if (/^\d+(?:\s*[-–]\s*\d+)?$/.test(text)) return `${text.replace(/\s+/g, '')} ${text === '1' ? 'serving' : 'servings'}`;
+  // "4", or "4-6" (its plural form is that of the last number).
+  const range = /^(?:\d+\s*[-–]\s*)?(\d+)$/.exec(text);
+  if (range) return i18next.t('facts.servings', { count: Number(range[1]), n: text.replace(/\s+/g, '') });
   return text.length > 40 ? `${text.slice(0, 39)}…` : text;
 }
 
@@ -146,7 +155,7 @@ export interface MediaFacts {
 }
 
 const yearOf = (v: unknown) => (typeof v === 'string' ? /^\d{4}/.exec(v.trim())?.[0] : undefined);
-const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+const plural = (n: number, key: 'seasons' | 'episodes' | 'pages' | 'songs') => i18next.t(`facts.${key}`, { count: n, n: formatNumber(n) });
 
 export function mediaFacts(jsonLd: unknown[] | undefined): MediaFacts | undefined {
   const item = jsonLd?.filter(isObj).find((o) => types(o).some((t) => MEDIA.includes(t)));
@@ -165,9 +174,9 @@ export function mediaFacts(jsonLd: unknown[] | undefined): MediaFacts | undefine
     year: start && end && end !== start ? `${start}–${end}` : start,
     length: series
       ? seasons
-        ? plural(seasons, 'season')
+        ? plural(seasons, 'seasons')
         : episodes
-          ? plural(episodes, 'episode')
+          ? plural(episodes, 'episodes')
           : undefined
       : minutes
         ? formatMinutes(minutes)
@@ -186,7 +195,7 @@ export function mediaFacts(jsonLd: unknown[] | undefined): MediaFacts | undefine
 export function formatMediaFacts(f: MediaFacts): string {
   // Ratings out of 10 (IMDb, TMDB) say so; out of 5 they read like product stars.
   const scale = f.bestRating && f.bestRating !== 5 ? `/${f.bestRating}` : '';
-  const rating = f.rating ? `★ ${f.rating.toFixed(1)}${scale}${f.reviews ? ` (${f.reviews.toLocaleString()})` : ''}` : undefined;
+  const rating = f.rating ? `★ ${formatRating(f.rating)}${scale}${f.reviews ? ` (${formatNumber(f.reviews)})` : ''}` : undefined;
   return [f.year, f.length, f.contentRating, f.genres, rating].filter(Boolean).join(' · ');
 }
 
@@ -216,7 +225,7 @@ export function bookFacts(jsonLd: unknown[] | undefined): BookFacts | undefined 
   const facts: BookFacts = {
     author: author?.trim() || undefined,
     year: yearOf(book.datePublished) ?? yearOf(book.copyrightYear === undefined ? undefined : String(book.copyrightYear)),
-    pages: pages ? plural(pages, 'page') : undefined,
+    pages: pages ? plural(pages, 'pages') : undefined,
     genres: genres.length ? genres.slice(0, 2).join(', ') : undefined,
     rating: rating ? num(rating.ratingValue) : undefined,
     bestRating: rating ? num(rating.bestRating) : undefined,
@@ -228,7 +237,7 @@ export function bookFacts(jsonLd: unknown[] | undefined): BookFacts | undefined 
 /** "J.R.R. Tolkien · 1937 · 366 pages · Fantasy, Classics · ★ 4.3 (4,671,934)" */
 export function formatBookFacts(f: BookFacts): string {
   const scale = f.bestRating && f.bestRating !== 5 ? `/${f.bestRating}` : '';
-  const rating = f.rating ? `★ ${f.rating.toFixed(1)}${scale}${f.reviews ? ` (${f.reviews.toLocaleString()})` : ''}` : undefined;
+  const rating = f.rating ? `★ ${formatRating(f.rating)}${scale}${f.reviews ? ` (${formatNumber(f.reviews)})` : ''}` : undefined;
   return [f.author, f.year, f.pages, f.genres, rating].filter(Boolean).join(' · ');
 }
 
@@ -291,10 +300,10 @@ export function videoFacts(jsonLd: unknown[] | undefined): VideoFacts | undefine
   const facts: VideoFacts = {
     channel: channel?.trim() || undefined,
     length: clockTime(subject.duration),
-    views: views !== undefined ? `${new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(views)} views` : undefined,
+    views: views !== undefined ? i18next.t('facts.views', { count: views, n: compactNumber(views) }) : undefined,
     date:
       uploaded && !Number.isNaN(uploaded.getTime())
-        ? uploaded.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })
+        ? uploaded.toLocaleDateString(formatLocale(), { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })
         : undefined,
   };
   return facts.channel || facts.length || facts.views ? facts : undefined;
@@ -334,7 +343,9 @@ function nameOf(v: unknown): string | undefined {
 function releaseKind(v: unknown): string | undefined {
   const raw = typeof v === 'string' ? v.replace(/^.*\//, '').replace(/Release$/i, '').trim() : '';
   if (!raw || /^broadcast$/i.test(raw)) return undefined;
-  return /^ep$/i.test(raw) ? 'EP' : raw[0]!.toUpperCase() + raw.slice(1).toLowerCase();
+  const kind = raw.toLowerCase();
+  // Kinds without a text of their own are shown as they are.
+  return i18next.exists(`facts.release.${kind}`) ? i18next.t(`facts.release.${kind}`) : raw[0]!.toUpperCase() + kind.slice(1);
 }
 
 /** The album's songs: `track` (schema.org; a list or an ItemList) or `tracks` (Apple Music). */
@@ -369,7 +380,7 @@ export function musicFacts(jsonLd: unknown[] | undefined): MusicFacts | undefine
     kind: recording ? undefined : releaseKind(subject.albumReleaseType),
     length: recording ? clockTime(subject.duration) : albumSeconds ? formatMinutes(Math.round(albumSeconds / 60)) : undefined,
     year: yearOf(subject.datePublished),
-    songs: !recording && tracks ? plural(tracks, 'song') : undefined,
+    songs: !recording && tracks ? plural(tracks, 'songs') : undefined,
     genre: genre?.trim(),
   };
   return facts.artist || facts.length || facts.songs ? facts : undefined;
@@ -408,7 +419,7 @@ function calendarDate(v: unknown): string | undefined {
   const day = typeof v === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(v) : null;
   if (!day) return undefined;
   const date = new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3])));
-  return Number.isNaN(date.getTime()) ? undefined : date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return Number.isNaN(date.getTime()) ? undefined : date.toLocaleDateString(formatLocale(), { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
 /** Facts of a podcast show or episode page (Apple Podcasts, Spotify, …). */
@@ -434,7 +445,7 @@ export function podcastFacts(jsonLd: unknown[] | undefined): PodcastFacts | unde
   const facts: PodcastFacts = {
     type: 'show',
     by: nameOf(subject.author) ?? nameOf(subject.publisher) ?? nameOf(subject.productionCompany),
-    episodes: episodes ? plural(episodes, 'episode') : undefined,
+    episodes: episodes ? plural(episodes, 'episodes') : undefined,
     genre,
     rating: rating ? num(rating.ratingValue) : undefined,
     reviews: rating ? num(rating.ratingCount ?? rating.reviewCount) : undefined,
@@ -444,7 +455,7 @@ export function podcastFacts(jsonLd: unknown[] | undefined): PodcastFacts | unde
 
 /** Shows: "The New York Times · 549 episodes · Daily News · ★ 4.3 (106,219)"; episodes: "The Daily · 26 min · Nov 18, 2026". */
 export function formatPodcastFacts(f: PodcastFacts): string {
-  const rating = f.rating ? `★ ${f.rating.toFixed(1)}${f.reviews ? ` (${f.reviews.toLocaleString()})` : ''}` : undefined;
+  const rating = f.rating ? `★ ${formatRating(f.rating)}${f.reviews ? ` (${formatNumber(f.reviews)})` : ''}` : undefined;
   const parts = f.type === 'episode' ? [f.show, f.length, f.date] : [f.by, f.episodes, f.genre, rating];
   return parts.filter(Boolean).join(' · ');
 }
@@ -472,13 +483,18 @@ export function articleFacts(jsonLd: unknown[] | undefined): ArticleFacts | unde
   if (!subject || !types(subject).some((t) => ARTICLE.test(t))) return undefined;
   const authors = [subject.author].flat().map((a) => nameOf(a)).filter((a): a is string => Boolean(a));
   const unique = [...new Set(authors)];
-  const by = unique.length > 2 ? `${unique[0]} and ${unique.length - 1} others` : unique.join(' and ') || undefined;
+  const by =
+    unique.length > 2
+      ? i18next.t('facts.authorAndOthers', { name: unique[0]!, count: unique.length - 1 })
+      : unique.length === 2
+        ? i18next.t('facts.twoAuthors', { first: unique[0]!, second: unique[1]! })
+        : unique[0];
   const words = num(subject.wordCount);
   const section = [subject.articleSection].flat().find((x): x is string => typeof x === 'string' && x.trim() !== '')?.trim();
   const facts: ArticleFacts = {
     by,
     date: calendarDate(subject.datePublished),
-    reading: words ? `${Math.max(1, Math.round(words / READING_WPM))} min read` : undefined,
+    reading: words ? i18next.t('facts.reading', { n: Math.max(1, Math.round(words / READING_WPM)) }) : undefined,
     section,
   };
   return facts.by || facts.date ? facts : undefined;
@@ -513,7 +529,7 @@ export function encyclopediaFacts(jsonLd: unknown[] | undefined): EncyclopediaFa
   const words = num(subject.wordCount);
   const facts: EncyclopediaFacts = {
     about: about || undefined,
-    reading: words ? `${Math.max(1, Math.round(words / READING_WPM))} min read` : undefined,
+    reading: words ? i18next.t('facts.reading', { n: Math.max(1, Math.round(words / READING_WPM)) }) : undefined,
     edited: calendarDate(subject.dateModified),
   };
   return facts.about || facts.reading || facts.edited ? facts : undefined;
@@ -521,7 +537,7 @@ export function encyclopediaFacts(jsonLd: unknown[] | undefined): EncyclopediaFa
 
 /** "German-born theoretical physicist (1879–1955) · 61 min read · edited Nov 17, 2026" */
 export function formatEncyclopediaFacts(f: EncyclopediaFacts): string {
-  return [f.about, f.reading, f.edited && `edited ${f.edited}`].filter(Boolean).join(' · ');
+  return [f.about, f.reading, f.edited && i18next.t('facts.edited', { date: f.edited })].filter(Boolean).join(' · ');
 }
 
 // ---- Code repositories (GitHub) ---------------------------------------------------------------
@@ -541,7 +557,7 @@ export interface SoftwareFacts {
   updated?: string;
 }
 
-const compactNumber = (n: number) => new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+const compactNumber = (n: number) => new Intl.NumberFormat(formatLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 
 function interactionCount(stats: unknown, action: string): number | undefined {
   for (const s of [stats].flat().filter(isObj)) {
@@ -564,7 +580,7 @@ export function softwareFacts(jsonLd: unknown[] | undefined): SoftwareFacts | un
     language,
     // No stars yet is not worth a mention (like no forks).
     stars: stars ? compactNumber(stars) : undefined,
-    forks: forks ? `${compactNumber(forks)} ${forks === 1 ? 'fork' : 'forks'}` : undefined,
+    forks: forks ? i18next.t('facts.forks', { count: forks, n: compactNumber(forks) }) : undefined,
     license,
     updated: calendarDate(subject.dateModified),
   };
@@ -573,7 +589,7 @@ export function softwareFacts(jsonLd: unknown[] | undefined): SoftwareFacts | un
 
 /** "TypeScript · ★ 252.7K · 52.8K forks · MIT · updated Nov 18, 2026" (archived ones start with "Archived"). */
 export function formatSoftwareFacts(f: SoftwareFacts): string {
-  return [f.archived && 'Archived', f.language, f.stars && `★ ${f.stars}`, f.forks, f.license, f.updated && `updated ${f.updated}`]
+  return [f.archived && i18next.t('facts.archived'), f.language, f.stars && `★ ${f.stars}`, f.forks, f.license, f.updated && i18next.t('facts.updated', { date: f.updated })]
     .filter(Boolean)
     .join(' · ');
 }
@@ -606,10 +622,10 @@ export function questionFacts(jsonLd: unknown[] | undefined): QuestionFacts | un
   const views = interactionCount(question.interactionStatistic, 'ViewAction');
   const facts: QuestionFacts = {
     status: typeof question.creativeWorkStatus === 'string' ? question.creativeWorkStatus.trim() || undefined : undefined,
-    votes: votes !== undefined ? `${compactNumber(votes)} ${Math.abs(votes) === 1 ? 'vote' : 'votes'}` : undefined,
-    answers: answers === undefined ? undefined : answers === 0 ? 'No answers' : `${compactNumber(answers)} ${answers === 1 ? 'answer' : 'answers'}`,
+    votes: votes !== undefined ? i18next.t('facts.votes', { count: Math.abs(votes), n: compactNumber(votes) }) : undefined,
+    answers: answers === undefined ? undefined : answers === 0 ? i18next.t('facts.noAnswers') : i18next.t('facts.answers', { count: answers, n: compactNumber(answers) }),
     accepted: question.acceptedAnswer !== undefined || undefined,
-    views: views !== undefined ? `${compactNumber(views)} views` : undefined,
+    views: views !== undefined ? i18next.t('facts.views', { count: views, n: compactNumber(views) }) : undefined,
     asked: calendarDate(question.dateCreated),
   };
   return facts.votes || facts.answers || facts.asked ? facts : undefined;
@@ -618,7 +634,7 @@ export function questionFacts(jsonLd: unknown[] | undefined): QuestionFacts | un
 /** "27.3K votes · ✓ 105 answers · 16.8M views · asked May 29, 2009" (✓: an answer was accepted). */
 export function formatQuestionFacts(f: QuestionFacts): string {
   const answers = f.answers && (f.accepted ? `✓ ${f.answers}` : f.answers);
-  return [f.status, f.votes, answers, f.views, f.asked && `asked ${f.asked}`].filter(Boolean).join(' · ');
+  return [f.status, f.votes, answers, f.views, f.asked && i18next.t('facts.asked', { date: f.asked })].filter(Boolean).join(' · ');
 }
 
 // ---- All kinds ----------------------------------------------------------------------------------

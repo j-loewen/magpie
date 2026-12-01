@@ -13,6 +13,7 @@ import {
   IconSubtask,
   IconTrash,
 } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
 import type { NoteEditorProps } from '../editor-kit/types';
 import { newNodeId, type MindmapContent, type MindNode } from './index';
 import {
@@ -60,20 +61,13 @@ interface NodeDrag {
   target: DropTarget | null;
 }
 
-const SHORTCUTS: [string, string][] = [
-  ['Tab', 'Add a subtopic'],
-  ['Enter', 'Add a topic below (while typing: finish)'],
-  ['F2 or double-click', 'Edit the topic'],
-  ['Just type', 'Replace the topic text'],
-  ['Delete', 'Delete the topic and its subtopics'],
-  ['Space', 'Fold or unfold'],
-  ['Arrow keys', 'Move between topics'],
-  ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
-  ['Drag a topic', 'Onto a topic: make it a subtopic; to its top or bottom edge: reorder'],
-  ['Drag the background', 'Pan (Ctrl+wheel or pinch to zoom)'],
-];
+/** Shortcut help; texts: `noteTypes.mindmap.shortcuts.<…>.keys` and `.text`. */
+const SHORTCUTS = ['child', 'sibling', 'edit', 'type', 'delete', 'fold', 'move', 'undo', 'drag', 'pan'] as const;
+/** Those that also work when the note is not being edited. */
+const VIEW_SHORTCUTS = ['fold', 'move', 'pan'] as const;
 
 export default function MindmapEditor({ value, onChange, readOnly }: NoteEditorProps<MindmapContent>) {
+  const { t } = useTranslation();
   const { ref: sizeRef, width, height } = useElementSize();
   const containerRef = useRef<HTMLDivElement>(null);
   const mergedRef = useMergedRef(sizeRef, containerRef);
@@ -540,7 +534,7 @@ export default function MindmapEditor({ value, onChange, readOnly }: NoteEditorP
       ref={mergedRef}
       tabIndex={0}
       role="application"
-      aria-label="Mind map"
+      aria-label={t('noteTypes.mindmap.label')}
       onKeyDown={onKeyDown}
       onPointerDown={onBgDown}
       onPointerMove={onBgMove}
@@ -632,7 +626,7 @@ export default function MindmapEditor({ value, onChange, readOnly }: NoteEditorP
                       fontStyle: empty ? 'italic' : undefined,
                     }}
                   >
-                    {(empty ? ['Topic'] : b.lines).map((line, i) => (
+                    {(empty ? [t('noteTypes.mindmap.topic')] : b.lines).map((line, i) => (
                       <tspan key={i} x={b.x + m.padX} y={b.y + m.padY + m.fontSize * (LINE_HEIGHT * i + 0.98)}>
                         {line || ' '}
                       </tspan>
@@ -695,7 +689,7 @@ export default function MindmapEditor({ value, onChange, readOnly }: NoteEditorP
                 style={{ fill: 'var(--mantine-color-body)', stroke: 'var(--mantine-primary-color-filled)', strokeWidth: 1.5 }}
               />
               <text x={drag.x + 18} y={drag.y + 27} style={{ font: `400 14px ${family}`, fill: 'var(--mantine-color-text)' }}>
-                {dragged.text.length > 28 ? `${dragged.text.slice(0, 27)}…` : dragged.text || 'Topic'}
+                {dragged.text.length > 28 ? `${dragged.text.slice(0, 27)}…` : dragged.text || t('noteTypes.mindmap.topic')}
               </text>
             </g>
           )}
@@ -706,7 +700,7 @@ export default function MindmapEditor({ value, onChange, readOnly }: NoteEditorP
         <textarea
           key={editing.id}
           ref={textareaRef}
-          aria-label="Topic text"
+          aria-label={t('noteTypes.mindmap.topicText')}
           value={editing.text}
           maxLength={5000}
           rows={1}
@@ -759,38 +753,38 @@ export default function MindmapEditor({ value, onChange, readOnly }: NoteEditorP
         <Group gap={2} wrap="nowrap">
           {!readOnly && (
             <>
-              <ToolButton label="Add subtopic (Tab)" onClick={() => addChild(selBox.node.id)} icon={<IconSubtask size={18} />} />
+              <ToolButton label={t('noteTypes.mindmap.addChild')} onClick={() => addChild(selBox.node.id)} icon={<IconSubtask size={18} />} />
               <ToolButton
-                label="Add topic below (Enter)"
+                label={t('noteTypes.mindmap.addSibling')}
                 onClick={() => addSibling(selBox.node.id)}
                 icon={<IconRowInsertBottom size={18} />}
               />
-              <ToolButton label="Edit topic (F2)" onClick={() => startEdit(selBox.node.id)} icon={<IconPencil size={18} />} />
+              <ToolButton label={t('noteTypes.mindmap.editTopic')} onClick={() => startEdit(selBox.node.id)} icon={<IconPencil size={18} />} />
               <ToolButton
-                label="Delete topic (Delete)"
+                label={t('noteTypes.mindmap.deleteTopic')}
                 disabled={selBox.depth === 0}
                 onClick={() => remove(selBox.node.id)}
                 icon={<IconTrash size={18} />}
               />
               <Divider orientation="vertical" mx={2} />
-              <ToolButton label="Undo (Ctrl+Z)" disabled={!canUndo} onClick={undo} icon={<IconArrowBackUp size={18} />} />
-              <ToolButton label="Redo (Ctrl+Y)" disabled={!canRedo} onClick={redo} icon={<IconArrowForwardUp size={18} />} />
+              <ToolButton label={t('noteTypes.mindmap.undo')} disabled={!canUndo} onClick={undo} icon={<IconArrowBackUp size={18} />} />
+              <ToolButton label={t('noteTypes.mindmap.redo')} disabled={!canRedo} onClick={redo} icon={<IconArrowForwardUp size={18} />} />
               <Divider orientation="vertical" mx={2} />
             </>
           )}
           <Popover position="bottom-start" shadow="md" withinPortal>
             <Popover.Target>
-              <ActionIcon variant="subtle" color="gray" aria-label="Keyboard shortcuts">
+              <ActionIcon variant="subtle" color="gray" aria-label={t('noteTypes.mindmap.shortcuts.title')}>
                 <IconKeyboard size={18} />
               </ActionIcon>
             </Popover.Target>
             <Popover.Dropdown data-ui>
               <Stack gap={6}>
-                {(readOnly ? SHORTCUTS.filter(([k]) => ['Space', 'Arrow keys', 'Drag the background'].includes(k)) : SHORTCUTS).map(([k, d]) => (
-                  <Group key={k} gap="sm" wrap="nowrap" justify="space-between">
-                    <Kbd size="xs">{k}</Kbd>
+                {(readOnly ? VIEW_SHORTCUTS : SHORTCUTS).map((s) => (
+                  <Group key={s} gap="sm" wrap="nowrap" justify="space-between">
+                    <Kbd size="xs">{t(`noteTypes.mindmap.shortcuts.${s}.keys`)}</Kbd>
                     <Text size="xs" ta="right">
-                      {d}
+                      {t(`noteTypes.mindmap.shortcuts.${s}.text`)}
                     </Text>
                   </Group>
                 ))}
@@ -802,12 +796,12 @@ export default function MindmapEditor({ value, onChange, readOnly }: NoteEditorP
 
       <Paper data-ui withBorder shadow="xs" radius="md" p={4} style={{ position: 'absolute', bottom: 8, right: 8, zIndex: 4 }}>
         <Group gap={2} wrap="nowrap">
-          <ToolButton label="Zoom out" onClick={() => zoomAt(1 / 1.25)} icon={<IconMinus size={16} />} />
+          <ToolButton label={t('noteTypes.mindmap.zoomOut')} onClick={() => zoomAt(1 / 1.25)} icon={<IconMinus size={16} />} />
           <Text size="xs" w={40} ta="center" c="dimmed">
             {Math.round(view.k * 100)}%
           </Text>
-          <ToolButton label="Zoom in" onClick={() => zoomAt(1.25)} icon={<IconPlus size={16} />} />
-          <ToolButton label="Fit to screen" onClick={fit} icon={<IconFocusCentered size={16} />} />
+          <ToolButton label={t('noteTypes.mindmap.zoomIn')} onClick={() => zoomAt(1.25)} icon={<IconPlus size={16} />} />
+          <ToolButton label={t('noteTypes.mindmap.fit')} onClick={fit} icon={<IconFocusCentered size={16} />} />
         </Group>
       </Paper>
     </Box>

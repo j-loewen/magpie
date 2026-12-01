@@ -1,18 +1,18 @@
 import { ActionIcon, Card, Center, Group, Image, Loader, Menu, SimpleGrid, Stack, Text, ThemeIcon, Title, Tooltip } from '@mantine/core';
 import { IconDots, IconLogout2, IconUsersGroup } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
 import type { SharedItemDto } from '@notes/shared';
 import { displayTitle, getClientNoteType } from '@notes/note-types/client';
 import { useFolderIndex, useSharedWithMe } from '../data';
 import { useActions } from '../components/Actions';
 import { NoteIcon, NoteTitleLink, NoteTypeGlyph, OpenNoteMenuItem, useOpenNote } from '../components/notes-ui';
 import { fullDate, relativeTime } from '../lib/format';
-import { StatusBar, StatusText, countLabel } from '../components/StatusBar';
+import { StatusBar, StatusText } from '../components/StatusBar';
 import { FolderTile } from './FolderPage';
-
-const permissionText = (p: SharedItemDto['permission']) => (p === 'edit' ? 'Can edit' : 'View only');
 
 /** Everything other people shared directly with me: whole folders and single notes. */
 export function SharedPage() {
+  const { t } = useTranslation();
   const shared = useSharedWithMe();
   const index = useFolderIndex();
   const folders = shared.data?.filter((i) => i.kind === 'folder') ?? [];
@@ -22,13 +22,13 @@ export function SharedPage() {
     <Stack>
       {shared.data && (
         <StatusBar>
-          <StatusText>{countLabel(shared.data.length, 'item')} shared with you</StatusText>
+          <StatusText>{t('shared.count', { count: shared.data.length })}</StatusText>
         </StatusBar>
       )}
       <div>
-        <Title order={2}>Shared with me</Title>
+        <Title order={2}>{t('nav.shared')}</Title>
         <Text size="sm" c="dimmed">
-          Folders and notes other people shared with you. Shared folders also appear in the sidebar.
+          {t('shared.hint')}
         </Text>
       </div>
 
@@ -42,7 +42,7 @@ export function SharedPage() {
             <ThemeIcon size={56} radius="xl" variant="light" color="gray">
               <IconUsersGroup size={30} />
             </ThemeIcon>
-            <Text c="dimmed">Nothing has been shared with you yet.</Text>
+            <Text c="dimmed">{t('shared.none')}</Text>
           </Stack>
         </Center>
       ) : (
@@ -50,7 +50,7 @@ export function SharedPage() {
           {folders.length > 0 && (
             <Stack gap="xs">
               <Text size="sm" fw={600} c="dimmed" tt="uppercase">
-                Folders
+                {t('shared.folders')}
               </Text>
               <SimpleGrid cols={{ base: 1, xs: 2, md: 3, xl: 4 }} spacing="sm">
                 {folders.map((item) => {
@@ -58,7 +58,7 @@ export function SharedPage() {
                   return folder ? (
                     <Group key={item.id} gap={4} wrap="nowrap" align="stretch">
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <FolderTile folder={folder} subtitle={`${item.owner.displayName} · ${permissionText(item.permission)}`} />
+                        <FolderTile folder={folder} subtitle={`${item.owner.displayName} · ${t(`permissions.${item.permission}`)}`} />
                       </div>
                       <LeaveMenu item={item} />
                     </Group>
@@ -70,7 +70,7 @@ export function SharedPage() {
           {notes.length > 0 && (
             <Stack gap="xs">
               <Text size="sm" fw={600} c="dimmed" tt="uppercase">
-                Notes
+                {t('shared.notes')}
               </Text>
               <SimpleGrid cols={{ base: 1, xs: 2, md: 3, xl: 4 }} spacing="sm">
                 {notes.map((item) => (
@@ -86,11 +86,12 @@ export function SharedPage() {
 }
 
 function LeaveMenu({ item }: { item: SharedItemDto }) {
+  const { t } = useTranslation();
   const actions = useActions();
   return (
     <Menu position="bottom-end" withinPortal>
       <Menu.Target>
-        <ActionIcon variant="subtle" color="gray" size="md" mt={4} aria-label="Shared item actions" onClick={(e) => e.stopPropagation()}>
+        <ActionIcon variant="subtle" color="gray" size="md" mt={4} aria-label={t('shared.actions')} onClick={(e) => e.stopPropagation()}>
           <IconDots size={16} />
         </ActionIcon>
       </Menu.Target>
@@ -98,9 +99,9 @@ function LeaveMenu({ item }: { item: SharedItemDto }) {
         {item.kind === 'note' && <OpenNoteMenuItem note={{ id: item.id, type: item.type ?? '', meta: item.meta }} />}
         <Menu.Item
           leftSection={<IconLogout2 size={16} />}
-          onClick={() => actions.leaveShare({ kind: item.kind, id: item.id, name: item.name || 'Untitled' })}
+          onClick={() => actions.leaveShare({ kind: item.kind, id: item.id, name: item.name || t('common.untitled') })}
         >
-          Remove from Shared with me
+          {t('common.leaveShare')}
         </Menu.Item>
       </Menu.Dropdown>
     </Menu>
@@ -108,6 +109,7 @@ function LeaveMenu({ item }: { item: SharedItemDto }) {
 }
 
 function SharedNoteCard({ item }: { item: SharedItemDto }) {
+  const { t } = useTranslation();
   const openNote = useOpenNote();
   const note = { id: item.id, type: item.type ?? '', title: item.name, meta: item.meta, icon: item.icon, color: item.color };
   const type = getClientNoteType(note.type);
@@ -154,9 +156,9 @@ function SharedNoteCard({ item }: { item: SharedItemDto }) {
       )}
       <Group gap={6} wrap="nowrap" mt="auto" pt={6}>
         <NoteTypeGlyph type={note.type} />
-        <Tooltip label={`Shared ${fullDate(item.sharedAt)}`} openDelay={400}>
+        <Tooltip label={t('shared.sharedOn', { date: fullDate(item.sharedAt) })} openDelay={400}>
           <Text size="xs" c="dimmed" truncate="end">
-            {item.owner.displayName} · {permissionText(item.permission)} · shared {relativeTime(item.sharedAt)}
+            {item.owner.displayName} · {t(`permissions.${item.permission}`)} · {t('shared.sharedAgo', { time: relativeTime(item.sharedAt) })}
           </Text>
         </Tooltip>
       </Group>

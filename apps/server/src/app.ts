@@ -58,14 +58,15 @@ export async function buildApp(config: AppConfig, db: Db) {
 
   app.setErrorHandler((err: FastifyError | HttpError, req, reply) => {
     if (err instanceof HttpError) {
-      return reply.code(err.statusCode).send({ error: err.code, message: err.message, details: err.details });
+      return reply.code(err.statusCode).send({ error: err.code, message: err.message, params: err.params, details: err.details });
     }
     const status = err.statusCode ?? 500;
     if (status >= 500) {
       req.log.error(err);
       return reply.code(500).send({ error: 'internal', message: 'Internal server error' });
     }
-    return reply.code(status).send({ error: err.code ?? 'error', message: err.message });
+    const code = status === 429 ? 'rate_limited' : status === 413 ? 'too_large' : (err.code ?? 'error');
+    return reply.code(status).send({ error: code, message: err.message });
   });
 
   app.addHook('onSend', async (_req, reply, payload) => {

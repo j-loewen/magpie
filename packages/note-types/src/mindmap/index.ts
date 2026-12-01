@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { rule } from '@notes/shared';
 import { defineNoteType, NoteContentError } from '../define';
 
 export interface MindNode {
@@ -14,6 +15,7 @@ export type MindmapContent = { root: MindNode };
 
 export const MAX_NODES = 5000;
 const MAX_DEPTH = 64;
+const TOO_BIG = `A mind map can have at most ${MAX_NODES} topics`;
 
 export const newNodeId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -34,8 +36,8 @@ function checkSize(value: unknown, ctx: z.core.$RefinementCtx) {
   while (stack.length) {
     const { node, depth } = stack.pop()!;
     if (!node || typeof node !== 'object') continue;
-    if (++count > MAX_NODES) return ctx.addIssue({ code: 'custom', message: `A mind map can have at most ${MAX_NODES} topics` });
-    if (depth > MAX_DEPTH) return ctx.addIssue({ code: 'custom', message: 'The mind map is nested too deeply' });
+    if (++count > MAX_NODES) return ctx.addIssue({ code: 'custom', ...rule(TOO_BIG, 'mindmap_too_big', { max: MAX_NODES }) });
+    if (depth > MAX_DEPTH) return ctx.addIssue({ code: 'custom', ...rule('The mind map is nested too deeply', 'mindmap_too_deep') });
     const kids = (node as { children?: unknown }).children;
     if (Array.isArray(kids)) for (const k of kids) stack.push({ node: k, depth: depth + 1 });
   }
@@ -79,7 +81,7 @@ function parseOutline(xml: string, element: string, textAttr: string): MindNode[
       stack.pop();
       continue;
     }
-    if (++count > MAX_NODES) throw new NoteContentError(`A mind map can have at most ${MAX_NODES} topics`);
+    if (++count > MAX_NODES) throw new NoteContentError(TOO_BIG, { code: 'mindmap_too_big', params: { max: MAX_NODES } });
     const node: MindNode = { id: newNodeId(), text: oneLine(attr(` ${attrs}`, textAttr) ?? attr(` ${attrs}`, 'title') ?? ''), children: [] };
     (stack[stack.length - 1]?.children ?? top).push(node);
     if (!selfClosing && stack.length < MAX_DEPTH) stack.push(node);
@@ -90,22 +92,22 @@ function parseOutline(xml: string, element: string, textAttr: string): MindNode[
 function fromOutlineFile(text: string, ext: string): MindmapContent {
   const nodes = ext === 'mm' ? parseOutline(text, 'node', 'TEXT') : parseOutline(text, 'outline', 'text');
   const [first] = nodes;
-  if (!first) throw new NoteContentError('No topics found');
+  if (!first) throw new NoteContentError('No topics found', 'no_topics');
   if (nodes.length === 1) return { root: first };
   const title = /<title>([^<]*)<\/title>/i.exec(text)?.[1];
   return { root: { id: newNodeId(), text: oneLine(decodeXml(title ?? '')) || 'Central idea', children: nodes } };
 }
 
+export const newMindmap = (text: string): MindmapContent => ({ root: { id: newNodeId(), text, children: [] } });
+
 export const mindmapType = defineNoteType({
   id: 'mindmap',
-  label: 'Mind map',
-  description: 'Ideas as a tree of topics',
   version: 1,
   schema: z.preprocess((value, ctx) => {
     checkSize(value, ctx);
     return value;
   }, z.object({ root: nodeSchema })),
-  createDefault: () => ({ root: { id: newNodeId(), text: 'Central idea', children: [] } }),
+  createDefault: () => newMindmap('Central idea'),
   toSearchText: (c) => {
     const lines: string[] = [];
     walk(c.root, (n) => n.text.trim() && lines.push(n.text));

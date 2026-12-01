@@ -1,12 +1,14 @@
 import { Button, Center, Group, Loader, Paper, Stack, Text, ThemeIcon, Title, Tooltip } from '@mantine/core';
 import { IconArrowBackUp, IconFolder, IconTrash, IconTrashX } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
 import { useTrash, useTrashActions } from '../data';
 import { NoteTypeIcon } from '../components/notes-ui';
-import { StatusBar, StatusText, countLabel } from '../components/StatusBar';
+import { StatusBar, StatusText } from '../components/StatusBar';
 import { fullDate, noteTitle, relativeTime } from '../lib/format';
 import { notifyError, notifyOk } from '../lib/notify';
 
 export function TrashPage() {
+  const { t } = useTranslation();
   const trash = useTrash();
   const { restore, purge, empty } = useTrashActions();
 
@@ -17,8 +19,8 @@ export function TrashPage() {
       name: f.name,
       deletedAt: f.deletedAt,
       detail: [
-        f.folderCount > 0 && `${f.folderCount} ${f.folderCount === 1 ? 'subfolder' : 'subfolders'}`,
-        `${f.noteCount} ${f.noteCount === 1 ? 'note' : 'notes'}`,
+        f.folderCount > 0 && t('trash.subfolders', { count: f.folderCount }),
+        t('trash.notes', { count: f.noteCount }),
       ]
         .filter(Boolean)
         .join(', '),
@@ -35,13 +37,13 @@ export function TrashPage() {
   ].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
 
   const confirmPurge = (item: (typeof items)[number]) => {
-    if (window.confirm(`Delete "${item.name}" permanently? This cannot be undone.`)) {
+    if (window.confirm(t('trash.confirmDelete', { name: item.name }))) {
       purge.mutate({ kind: item.kind, id: item.id }, { onError: notifyError });
     }
   };
   const confirmEmpty = () => {
-    if (window.confirm('Permanently delete everything in the trash? This cannot be undone.')) {
-      empty.mutate(undefined, { onSuccess: () => notifyOk('Trash emptied'), onError: notifyError });
+    if (window.confirm(t('trash.confirmEmpty'))) {
+      empty.mutate(undefined, { onSuccess: () => notifyOk(t('trash.emptied')), onError: notifyError });
     }
   };
 
@@ -49,22 +51,22 @@ export function TrashPage() {
     <Stack>
       {trash.data && (
         <StatusBar>
-          <StatusText>{countLabel(items.length, 'item')} in the trash</StatusText>
-          <StatusText>Deleted after {trash.data.retentionDays} days</StatusText>
+          <StatusText>{t('trash.count', { count: items.length })}</StatusText>
+          <StatusText>{t('trash.deletedAfter', { count: trash.data.retentionDays })}</StatusText>
         </StatusBar>
       )}
       <Group justify="space-between" align="flex-end">
         <div>
-          <Title order={2}>Trash</Title>
+          <Title order={2}>{t('nav.trash')}</Title>
           {trash.data && (
             <Text size="sm" c="dimmed">
-              Items are deleted permanently {trash.data.retentionDays} days after being moved here.
+              {t('trash.hint', { count: trash.data.retentionDays })}
             </Text>
           )}
         </div>
         {items.length > 0 && (
           <Button color="red" variant="light" leftSection={<IconTrashX size={16} />} onClick={confirmEmpty} loading={empty.isPending}>
-            Empty trash
+            {t('trash.emptyTrash')}
           </Button>
         )}
       </Group>
@@ -79,7 +81,7 @@ export function TrashPage() {
             <ThemeIcon size={56} radius="xl" variant="light" color="gray">
               <IconTrash size={30} />
             </ThemeIcon>
-            <Text c="dimmed">The trash is empty.</Text>
+            <Text c="dimmed">{t('trash.none')}</Text>
           </Stack>
         </Center>
       ) : (
@@ -106,7 +108,8 @@ export function TrashPage() {
                 </Text>
                 <Tooltip label={fullDate(item.deletedAt)} openDelay={400}>
                   <Text size="xs" c="dimmed" w="fit-content">
-                    {item.detail ? `${item.detail} · ` : ''}deleted {relativeTime(item.deletedAt)}
+                    {item.detail ? `${item.detail} · ` : ''}
+                    {t('trash.deleted', { time: relativeTime(item.deletedAt) })}
                   </Text>
                 </Tooltip>
               </div>
@@ -117,14 +120,14 @@ export function TrashPage() {
                 onClick={() =>
                   restore.mutate(
                     { kind: item.kind, id: item.id },
-                    { onSuccess: () => notifyOk(`"${item.name}" restored`), onError: notifyError },
+                    { onSuccess: () => notifyOk(t('trash.restored', { name: item.name })), onError: notifyError },
                   )
                 }
               >
-                Restore
+                {t('trash.restore')}
               </Button>
-              <Tooltip label="Delete permanently">
-                <Button size="xs" variant="subtle" color="red" px={8} onClick={() => confirmPurge(item)} aria-label="Delete permanently">
+              <Tooltip label={t('trash.deletePermanently')}>
+                <Button size="xs" variant="subtle" color="red" px={8} onClick={() => confirmPurge(item)} aria-label={t('trash.deletePermanently')}>
                   <IconTrashX size={16} />
                 </Button>
               </Tooltip>

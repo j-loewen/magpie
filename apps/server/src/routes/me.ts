@@ -39,7 +39,7 @@ export async function meRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const input = parse(changePasswordSchema, req.body);
     // Accounts made through a sign-in provider may have no password yet: then one is just set.
     if (user.passwordHash && !(await verifyPassword(user.passwordHash, input.currentPassword ?? ''))) {
-      throw badRequest('Current password is wrong');
+      throw badRequest('Current password is wrong', 'wrong_current_password');
     }
     await changePassword(db, user.id, input.newPassword);
     deleteUserSessions(db, user.id, req.sessionToken ?? undefined);

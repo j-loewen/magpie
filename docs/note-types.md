@@ -7,13 +7,15 @@ Each note type lives in its own folder, `packages/note-types/src/<type>/`, and i
 Define the type with `defineNoteType`:
 
 - `id`: stored in the database; never rename it
-- `label` and `version`
+- `version`
 - a zod `schema` for its content
 - `createDefault()`: content of a new note
 - `toSearchText()`: plain text for search and card previews
 - `migrations`: for when the content shape changes. Bump `version` and add `migrations[oldVersion]`. Old notes are upgraded when read, and saved in the new shape on their next save.
 - optionally `toFile()`: the readable file in exports and downloads (JSON otherwise)
 - optionally `importExtensions` with `fromFile()`, to import files of that kind
+
+The type's name and description, and all text in its editor and card, go into `apps/web/src/locales/en.json` under `noteTypes.<id>` (`label`, `description`, …). See [Translations](development.md#translations). Definitions also run on the server, which has no translations, so errors thrown there (`NoteContentError`, zod rules) carry an error code.
 
 ## The editor: `Editor.tsx`
 
@@ -24,7 +26,7 @@ Optionally add a `CardBody` for folder cards (see the checklist type).
 ## Registering it
 
 1. Add the type to `packages/note-types/src/index.ts`.
-2. Add it to `packages/note-types/src/client.ts` with an icon and colour.
+2. Add it to `packages/note-types/src/client.ts` with an icon and colour. If new notes start with some text, also add `newContent()`, which returns the content in the user's language.
 
 ## Server-side behaviour
 

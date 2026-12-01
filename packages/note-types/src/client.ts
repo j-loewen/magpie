@@ -1,5 +1,6 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import { IconAlignLeft, IconBinaryTree2, IconCode, IconLink, IconListCheck, IconMarkdown, type Icon } from '@tabler/icons-react';
+import i18next from 'i18next';
 import type { NoteTypeDef } from './define';
 import { checklistType } from './checklist';
 import { ChecklistCardBody } from './checklist/Card';
@@ -7,11 +8,12 @@ import { codeType } from './code';
 import { linkType, parseHttpUrl } from './link';
 import { hostOf, LinkCardBody, linkMeta } from './link/Card';
 import { markdownType } from './markdown';
-import { mindmapType } from './mindmap';
+import { mindmapType, newMindmap } from './mindmap';
 import { textType } from './text';
 import type { NoteCardProps, NoteEditorProps } from './editor-kit/types';
 
 export type { NoteCardProps, NoteEditorProps } from './editor-kit/types';
+export { formatLocale, translateError } from './i18n';
 
 /** Browser-side parts of a note type. Editors are lazy-loaded, so heavy editors cost nothing until used. */
 export interface NoteTypeClient {
@@ -20,6 +22,8 @@ export interface NoteTypeClient {
   /** Mantine colour used for the type's icon. */
   color: string;
   Editor: LazyExoticComponent<ComponentType<NoteEditorProps<any>>>;
+  /** Content of new notes, if it has text in the user's language (default: the definition's `createDefault`). */
+  newContent?: () => unknown;
   /** Custom body for folder cards (default: text excerpt). Keep it light: it is not lazy-loaded. */
   CardBody?: ComponentType<NoteCardProps>;
   /** Image shown at the top of folder cards. */
@@ -72,7 +76,14 @@ export const clientNoteTypes: NoteTypeClient[] = [
     focusTitleOnCreate: false,
   },
   { def: checklistType, icon: IconListCheck, color: 'green', Editor: lazy(() => import('./checklist/Editor')), CardBody: ChecklistCardBody },
-  { def: mindmapType, icon: IconBinaryTree2, color: 'grape', Editor: lazy(() => import('./mindmap/Editor')), dialogSize: 'lg' },
+  {
+    def: mindmapType,
+    icon: IconBinaryTree2,
+    color: 'grape',
+    dialogSize: 'lg',
+    Editor: lazy(() => import('./mindmap/Editor')),
+    newContent: () => newMindmap(i18next.t('noteTypes.mindmap.centralIdea')),
+  },
   // Large dialog: the toolbar stays on top while the text scrolls below it.
   { def: textType, icon: IconAlignLeft, color: 'gray', Editor: lazy(() => import('./text/Editor')), dialogSize: 'lg' },
   { def: codeType, icon: IconCode, color: 'teal', Editor: lazy(() => import('./code/Editor')), dialogSize: 'lg' },
@@ -81,10 +92,16 @@ export const clientNoteTypes: NoteTypeClient[] = [
 const byId = new Map(clientNoteTypes.map((t) => [t.def.id, t]));
 export const getClientNoteType = (id: string) => byId.get(id);
 
+/** A note type's name in the user's language (the id of types this version does not know). */
+export const noteTypeLabel = (id: string) => (byId.has(id) ? i18next.t(`noteTypes.${id}.label`) : id);
+
 /** Title to display: the note's own title, else a type-specific suggestion, else "Untitled". */
 export function displayTitle(note: { type: string; title: string; meta?: unknown }): string {
   const type = byId.get(note.type);
   return (
-    note.title.trim() || type?.suggestTitle?.(note.meta)?.trim() || type?.fallbackTitle?.(note.meta)?.trim() || 'Untitled'
+    note.title.trim() ||
+    type?.suggestTitle?.(note.meta)?.trim() ||
+    type?.fallbackTitle?.(note.meta)?.trim() ||
+    i18next.t('common.untitled')
   );
 }

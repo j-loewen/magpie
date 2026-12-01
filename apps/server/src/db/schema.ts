@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
-import type { NoteSort, NoteView, Role, SsoProvider, UserPrefs } from '@notes/shared';
+import type { ErrorInfo, NoteSort, NoteView, Role, SsoProvider, UserPrefs } from '@notes/shared';
 
 const now = sql`(cast(unixepoch('subsec') * 1000 as integer))`;
 
@@ -174,6 +174,8 @@ export const linkMeta = sqliteTable('link_meta', {
   faviconFileId: text('favicon_file_id').references(() => files.id, { onDelete: 'set null' }),
   jsonLd: text('json_ld', { mode: 'json' }).$type<unknown[]>(),
   error: text('error'),
+  /** The error for translating. Null for errors stored before it was added. */
+  errorInfo: text('error_info', { mode: 'json' }).$type<ErrorInfo>(),
   fetchedAt: integer('fetched_at', { mode: 'timestamp_ms' }),
 });
 

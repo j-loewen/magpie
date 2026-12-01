@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEv
 import { ActionIcon, Box, Checkbox, Group, Menu, Progress, Switch, Text, Textarea, UnstyledButton } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
 import { IconDots, IconGripVertical, IconPlus, IconSquare, IconTrash, IconX } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
 import { cleanText } from '../define';
 import type { NoteEditorProps } from '../editor-kit/types';
 import { MAX_INDENT, newItemId, parseChecklistLines, type ChecklistContent, type ChecklistItem } from './index';
@@ -51,6 +52,7 @@ function atEdge(el: HTMLTextAreaElement, dir: 'up' | 'down') {
 }
 
 export default function ChecklistEditor({ value, onChange, readOnly, viewMode }: NoteEditorProps<ChecklistContent>) {
+  const { t } = useTranslation();
   const items = value.items;
   // Ticking items off is using the list, not editing it: allowed in view mode too.
   const canTick = !readOnly || Boolean(viewMode);
@@ -257,20 +259,20 @@ export default function ChecklistEditor({ value, onChange, readOnly, viewMode }:
       <Group justify="space-between" mb="sm" gap="sm">
         {items.length > 0 ? (
           <Group gap="sm" wrap="nowrap" style={{ flex: 1, maxWidth: 360 }}>
-            <Progress value={(doneCount / items.length) * 100} size="sm" style={{ flex: 1 }} aria-label="Progress" />
+            <Progress value={(doneCount / items.length) * 100} size="sm" style={{ flex: 1 }} aria-label={t('noteTypes.checklist.progress')} />
             <Text size="sm" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
-              {doneCount} of {items.length} done
+              {t('noteTypes.checklist.doneOf', { done: doneCount, total: items.length })}
             </Text>
           </Group>
         ) : (
           <span />
         )}
         <Group gap="xs" wrap="nowrap">
-          <Switch size="xs" label="Hide done" checked={hideDone} onChange={(e) => setHideDone(e.currentTarget.checked)} />
+          <Switch size="xs" label={t('noteTypes.checklist.hideDone')} checked={hideDone} onChange={(e) => setHideDone(e.currentTarget.checked)} />
           {!readOnly && (
             <Menu position="bottom-end">
               <Menu.Target>
-                <ActionIcon variant="subtle" color="gray" aria-label="Checklist actions">
+                <ActionIcon variant="subtle" color="gray" aria-label={t('noteTypes.checklist.actions')}>
                   <IconDots size={16} />
                 </ActionIcon>
               </Menu.Target>
@@ -280,7 +282,7 @@ export default function ChecklistEditor({ value, onChange, readOnly, viewMode }:
                   disabled={doneCount === 0}
                   onClick={() => commit(items.map((i) => (i.done ? { ...i, done: false } : i)))}
                 >
-                  Uncheck all
+                  {t('noteTypes.checklist.uncheckAll')}
                 </Menu.Item>
                 <Menu.Item
                   color="red"
@@ -288,7 +290,7 @@ export default function ChecklistEditor({ value, onChange, readOnly, viewMode }:
                   disabled={doneCount === 0}
                   onClick={() => commit(items.filter((i) => !i.done))}
                 >
-                  Delete done items
+                  {t('noteTypes.checklist.deleteDone')}
                 </Menu.Item>
               </Menu.Dropdown>
             </Menu>
@@ -320,7 +322,7 @@ export default function ChecklistEditor({ value, onChange, readOnly, viewMode }:
             {!readOnly && (
               <div
                 className={classes.handle}
-                aria-label="Drag to reorder"
+                aria-label={t('noteTypes.checklist.drag')}
                 onPointerDown={(e) => onHandleDown(e, item.id)}
                 onPointerMove={onHandleMove}
                 onPointerUp={onHandleUp}
@@ -333,7 +335,7 @@ export default function ChecklistEditor({ value, onChange, readOnly, viewMode }:
               className={classes.checkbox}
               checked={item.done}
               disabled={!canTick}
-              aria-label="Done"
+              aria-label={t('noteTypes.checklist.done')}
               onChange={() => toggle(item.id)}
             />
             <Textarea
@@ -343,8 +345,8 @@ export default function ChecklistEditor({ value, onChange, readOnly, viewMode }:
               minRows={1}
               styles={{ input: { ...textStyle, ...(item.done && doneStyle) } }}
               readOnly={readOnly}
-              aria-label="Checklist item"
-              placeholder={readOnly ? '' : 'List item'}
+              aria-label={t('noteTypes.checklist.item')}
+              placeholder={readOnly ? '' : t('noteTypes.checklist.itemPlaceholder')}
               ref={(el) => {
                 if (el) inputs.current.set(item.id, el);
                 else inputs.current.delete(item.id);
@@ -364,7 +366,7 @@ export default function ChecklistEditor({ value, onChange, readOnly, viewMode }:
                 color="gray"
                 size="sm"
                 mt={2}
-                aria-label="Delete item"
+                aria-label={t('noteTypes.checklist.deleteItem')}
                 onClick={() => {
                   const vIdx = visible.findIndex((i) => i.id === item.id);
                   const neighbour = visible[vIdx + 1] ?? visible[vIdx - 1];
@@ -395,8 +397,8 @@ export default function ChecklistEditor({ value, onChange, readOnly, viewMode }:
             styles={{ input: textStyle }}
             autosize
             minRows={1}
-            aria-label="Add item"
-            placeholder="Add item"
+            aria-label={t('noteTypes.checklist.addItem')}
+            placeholder={t('noteTypes.checklist.addItem')}
             value=""
             onChange={(e) => e.currentTarget.value.trim() && append(e.currentTarget.value.replace(/\n/g, ' '))}
             onPaste={(e) => onPaste(e, null)}
@@ -407,13 +409,13 @@ export default function ChecklistEditor({ value, onChange, readOnly, viewMode }:
       {hideDone && doneCount > 0 && (
         <UnstyledButton mt="xs" onClick={() => setHideDone(false)}>
           <Text size="sm" c="dimmed">
-            {doneCount} done {doneCount === 1 ? 'item' : 'items'} hidden · Show
+            {t('noteTypes.checklist.hidden', { count: doneCount })}
           </Text>
         </UnstyledButton>
       )}
       {readOnly && items.length === 0 && (
         <Text c="dimmed" fs="italic">
-          This list is empty.
+          {t('noteTypes.checklist.empty')}
         </Text>
       )}
     </Box>
