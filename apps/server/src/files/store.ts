@@ -1,12 +1,19 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt } from 'drizzle-orm';
 import type { Db } from '../db';
 import { files, notes, type FileRow } from '../db/schema';
 
-/** Files that belong to no note (none today; kept apart so they are never mistaken for a note's). */
+/**
+ * Files that belong to no note yet: uploads for new File notes, which are attached once the note is
+ * created. Kept apart so they are never mistaken for a note's.
+ */
 const UNATTACHED = '_unattached';
+/** Kind of the files File notes hold (see services/file-notes.ts). */
+export const NOTE_FILE = 'note-file';
+/** Uploads never attached to a note (the new note was not saved) are removed after this long. */
+const ABANDONED_MS = 24 * 60 * 60 * 1000;
 const NOTE_DIR = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface PruneReport {
@@ -16,6 +23,8 @@ export interface PruneReport {
   strayFiles: number;
   /** Database entries whose file was missing on disk. */
   missingFiles: number;
+  /** Uploads for new notes that were never saved. */
+  abandonedUploads: number;
   /** Empty folders removed. */
   emptyFolders: number;
   bytesFreed: number;
@@ -84,9 +93,20 @@ export class FileStore {
     return path.join(noteId ?? UNATTACHED, `${id}.${ext}`);
   }
 
-  save(input: { ownerId: string; noteId: string | null; kind: string; mime: string; ext: string; data: Buffer }): FileRow {
-    const id = crypto.randomUUID();
-    const rel = this.relativePath(input.noteId, id, input.ext);
+  save(input: {
+    /** Default: a new random id. */
+    id?: string;
+    ownerId: string;
+    noteId: string | null;
+    kind: string;
+    /** The uploaded file's name, if it has one. */
+    name?: string;
+    mime: string;
+    ext: string;
+    data: Buffer;
+  }): FileRow {
+    const id = input.id ?? crypto.randomUUID();
+    const rel = this.relativePath(input.noteId, id, safeExt(input.ext));
     const abs = path.join(this.root, rel);
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     // Write to a temp name first so a crash never leaves a half-written file under the real name.
@@ -94,13 +114,45 @@ export class FileStore {
     fs.renameSync(`${abs}.tmp`, abs);
     return this.db
       .insert(files)
-      .values({ id, ownerId: input.ownerId, noteId: input.noteId, kind: input.kind, mime: input.mime, size: input.data.length, path: rel })
+      .values({
+        id,
+        ownerId: input.ownerId,
+        noteId: input.noteId,
+        kind: input.kind,
+        name: input.name ?? null,
+        mime: input.mime,
+        size: input.data.length,
+        path: rel,
+      })
       .returning()
       .get();
   }
 
   get(id: string): FileRow | undefined {
     return this.db.select().from(files).where(eq(files.id, id)).get();
+  }
+
+  /** Give an unattached file to a note: it moves into the note's folder and belongs to the note's owner. */
+  attach(row: FileRow, noteId: string, ownerId: string): FileRow {
+    const rel = this.relativePath(noteId, row.id, path.extname(row.path).slice(1));
+    const from = this.absolutePath(row);
+    const to = path.join(this.root, rel);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.renameSync(from, to);
+    try {
+      return this.db.update(files).set({ noteId, ownerId, path: rel }).where(eq(files.id, row.id)).returning().get()!;
+    } catch (err) {
+      fs.renameSync(to, from);
+      throw err;
+    }
+  }
+
+  /** An unattached copy of a stored file (for a new note made from another note's content); undefined if unreadable. */
+  copy(row: FileRow, ownerId: string): FileRow | undefined {
+    const data = this.read(row);
+    if (!data) return undefined;
+    const ext = path.extname(row.path).slice(1);
+    return this.save({ ownerId, noteId: null, kind: row.kind, name: row.name ?? undefined, mime: row.mime, ext, data });
   }
 
   delete(ids: (string | null | undefined)[]) {
@@ -140,10 +192,13 @@ export class FileStore {
    * empty folders.
    */
   prune(minAgeMs = 10 * 60 * 1000): PruneReport {
-    const report: PruneReport = { noteFolders: 0, strayFiles: 0, missingFiles: 0, emptyFolders: 0, bytesFreed: 0 };
+    const report: PruneReport = { noteFolders: 0, strayFiles: 0, missingFiles: 0, abandonedUploads: 0, emptyFolders: 0, bytesFreed: 0 };
     const deleted = this.removeDeletedNotes();
     report.noteFolders = deleted.folders;
     report.bytesFreed = deleted.bytes;
+    const abandoned = this.removeAbandonedUploads();
+    report.abandonedUploads = abandoned.files;
+    report.bytesFreed += abandoned.bytes;
 
     const rows = this.db.select({ id: files.id, path: files.path }).from(files).all();
     const known = new Set(rows.map((r) => path.normalize(r.path)));
@@ -165,6 +220,23 @@ export class FileStore {
 
     report.emptyFolders = this.removeEmptyFolders();
     return report;
+  }
+
+  /** Uploads for new notes that were never attached to one (the note was not saved). */
+  removeAbandonedUploads(maxAgeMs = ABANDONED_MS): { files: number; bytes: number } {
+    const cutoff = new Date(Date.now() - maxAgeMs);
+    const rows = this.db
+      .select()
+      .from(files)
+      .where(and(isNull(files.noteId), eq(files.kind, NOTE_FILE), lt(files.createdAt, cutoff)))
+      .all();
+    let bytes = 0;
+    for (const row of rows) {
+      const abs = this.absolutePath(row);
+      if (fs.existsSync(abs)) bytes += fs.statSync(abs).size;
+    }
+    this.delete(rows.map((r) => r.id));
+    return { files: rows.length, bytes };
   }
 
   /** Number of stored files and their total size on disk. */
@@ -206,6 +278,12 @@ function* walk(root: string): Generator<string> {
       if (fs.statSync(path.join(abs, name)).isFile()) yield path.join(dir, name);
     }
   }
+}
+
+/** A file extension that is safe in a file name (uploads bring their own). */
+function safeExt(ext: string): string {
+  const clean = ext.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10);
+  return clean || 'bin';
 }
 
 function sizeOf(dir: string): number {

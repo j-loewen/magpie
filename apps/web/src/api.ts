@@ -75,6 +75,41 @@ export async function uploadFile<T>(path: string, file: Blob): Promise<T> {
   return data as T;
 }
 
+/** Upload a file as the raw request body, telling how far it got (0 to 1). fetch() cannot report upload progress. */
+export function uploadWithProgress<T>(path: string, file: Blob, onProgress: (fraction: number) => void): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', path);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader(CSRF_HEADER, CSRF_HEADER_VALUE);
+    xhr.setRequestHeader(TAB_HEADER, TAB_ID);
+    xhr.setRequestHeader('content-type', 'application/octet-stream');
+    xhr.responseType = 'text';
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
+    };
+    // Sent; the server is still storing it.
+    xhr.upload.onload = () => onProgress(1);
+    // Same as what fetch() throws when the server can't be reached (see errorMessage).
+    xhr.onerror = () => reject(new TypeError('Network error'));
+    xhr.onabort = () => reject(new TypeError('Upload aborted'));
+    xhr.onload = () => {
+      let data: unknown = null;
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {
+        // Not JSON (e.g. a proxy's error page).
+      }
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(data as T);
+      const err = data as Partial<ApiErrorBody> | null;
+      // A reverse proxy may refuse large uploads with a page of its own.
+      const code = err?.error ?? (xhr.status === 413 ? 'too_large' : 'error');
+      reject(new ApiError(xhr.status, code, err?.message ?? xhr.statusText, err?.params, err?.details));
+    };
+    xhr.send(file);
+  });
+}
+
 /** Download a file from the API (errors are thrown, not shown as a page). */
 export async function downloadFile(path: string, fallbackName: string): Promise<void> {
   const res = await fetch(path, { credentials: 'same-origin' });

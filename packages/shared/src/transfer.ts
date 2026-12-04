@@ -30,13 +30,13 @@ export interface ImportResultDto {
   skippedCount: number;
 }
 
-/** Largest upload accepted by the import endpoint. */
-export const IMPORT_MAX_BYTES = 64 * 1024 * 1024;
+/** Largest upload accepted by the import endpoint (exports with File notes contain their files). */
+export const IMPORT_MAX_BYTES = 256 * 1024 * 1024;
 
 // ---- Storage maintenance (admin) -------------------------------------------------------
 
 export interface StorageStatusDto {
-  /** Stored files (link preview images and icons). */
+  /** Stored files (files of File notes, link preview images and icons). */
   files: { count: number; bytes: number };
   databaseBytes: number;
 }
@@ -48,6 +48,8 @@ export interface PruneResultDto {
   strayFiles: number;
   /** Database entries whose file was missing. */
   missingFiles: number;
+  /** Files uploaded for new notes that were never saved. */
+  abandonedUploads: number;
   emptyFolders: number;
   /** Expired login sessions removed. */
   sessions: number;

@@ -154,6 +154,8 @@ export const files = sqliteTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     noteId: text('note_id').references(() => notes.id, { onDelete: 'cascade' }),
     kind: text('kind').notNull(),
+    /** The uploaded file's name (files of File notes); null for files the server made. */
+    name: text('name'),
     mime: text('mime').notNull(),
     size: integer('size').notNull(),
     /** Path relative to <DATA_DIR>/files. */

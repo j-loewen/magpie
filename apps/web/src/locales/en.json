@@ -176,6 +176,12 @@
         "toSave": "Enter a web address to save this note.",
         "status": "Not saved: enter a web address",
         "leave": "This note is not saved: enter a web address first."
+      },
+      "file": {
+        "first": "Choose a file first",
+        "toSave": "Choose a file to save this note.",
+        "status": "Not saved: choose a file",
+        "leave": "This note is not saved: choose a file first."
       }
     },
     "status": {
@@ -241,6 +247,16 @@
     "actions": "Shared item actions",
     "sharedOn": "Shared {{date}}",
     "sharedAgo": "shared {{time}}"
+  },
+  "shareTarget": {
+    "title": "Saving what was shared",
+    "saved_one": "{{count}} file saved to Home",
+    "saved_other": "{{count}} files saved to Home",
+    "someFailed_one": "{{count}} file could not be saved. The others are in Home.",
+    "someFailed_other": "{{count}} files could not be saved. The others are in Home.",
+    "missing": "The shared files are no longer here. Share them again.",
+    "failed": "What you shared did not arrive. Share it again.",
+    "goHome": "Go to Home"
   },
   "search": {
     "placeholder": "Search titles and content",
@@ -436,7 +452,7 @@
     "storage": {
       "title": "Storage (admin)",
       "hint": "Space used on the server. Clean-up removes the files of permanently deleted notes, leftover files and expired logins, and compacts the database. Notes in anyone's trash are not touched.",
-      "images": "Preview images and icons",
+      "images": "Stored files (File notes, preview images and icons)",
       "files_one": "{{count}} file",
       "files_other": "{{count}} files",
       "database": "Database",
@@ -448,6 +464,8 @@
       "strayFiles_other": "{{count}} leftover files",
       "missingFiles_one": "{{count}} broken file entry",
       "missingFiles_other": "{{count}} broken file entries",
+      "abandonedUploads_one": "{{count}} upload of a note that was never saved",
+      "abandonedUploads_other": "{{count}} uploads of notes that were never saved",
       "sessions_one": "{{count}} expired login",
       "sessions_other": "{{count}} expired logins",
       "removed": "Removed {{items}} ({{size}} freed).",
@@ -651,6 +669,20 @@
       "dataItem": "Item",
       "showTable": "Show as table",
       "showJson": "Show raw JSON"
+    },
+    "file": {
+      "label": "File",
+      "description": "Keep a document, picture, recording or any other file",
+      "noFile": "No file yet",
+      "drop": "Drop a file here, or choose one. Its name becomes the note's name.",
+      "choose": "Choose file",
+      "uploading": "Uploading {{name}}…",
+      "uploadFailed": "The file could not be uploaded",
+      "replace": "Replace file",
+      "open": "Open in new tab",
+      "download": "Download",
+      "notes": "Your notes",
+      "notesPlaceholder": "What is this file about?"
     },
     "checklist": {
       "label": "Checklist",
@@ -861,6 +893,7 @@
     "invalid_content": "The content is invalid",
     "missing_name": "Enter a name",
     "missing_url": "Enter a web address",
+    "missing_file": "Choose a file",
     "mindmap_too_big": "A mind map can have at most {{max}} topics",
     "mindmap_too_deep": "The mind map is nested too deeply",
     "text_too_long": "The text is too long",
@@ -909,6 +942,8 @@
     "note_changed": "This note was changed somewhere else",
     "already_owner": "You already own this",
     "not_shared": "Not shared with you",
+    "file_missing": "The file is no longer available. Choose it again.",
+    "upload_too_large": "Files can be at most {{maxMb}} MB.",
     "private_needs_secret": "Set a PIN or password for private folders first",
     "unlock_to_delete": "Unlock private folders to delete this folder",
     "needs_account_password": "Set an account password first (Settings → Password)",

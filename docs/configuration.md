@@ -35,6 +35,7 @@ The key is only required when `NODE_ENV=production`, which the Docker image sets
 | Variable | Default | Description |
 |---|---|---|
 | `TRASH_DAYS` | `30` | Items in the trash are deleted permanently after this many days. |
+| `MAX_FILE_SIZE_MB` | `50` | Largest file a [File note](user-guide.md#file-notes) can hold, in MB. Files are encrypted and decrypted in memory, so very large limits need RAM to match. A reverse proxy in front of the app may have its own limit on uploads (e.g. nginx's `client_max_body_size`). |
 
 ## Link previews
 

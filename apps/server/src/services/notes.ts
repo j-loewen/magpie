@@ -73,6 +73,12 @@ function requireComplete(def: NoteTypeDef<unknown>, title: string, content: unkn
   if (missing) throw badRequest(MISSING_TEXT[missing], `missing_${missing}`);
 }
 
+/** The type's own server-side checks of valid content (see NoteTypeHooks.prepareContent). */
+function prepareContent(db: Db, def: NoteTypeDef<unknown>, viewer: Viewer, noteId: string, content: unknown) {
+  const prepare = hooksFor(db, def.id)?.prepareContent;
+  return prepare ? prepare({ viewer, noteId }, content) : content;
+}
+
 export function runAfterSave(db: Db, row: NoteRow) {
   try {
     hooksFor(db, row.type)?.afterSave?.(row);
@@ -188,13 +194,14 @@ export function createNote(db: Db, viewer: Viewer, input: CreateNoteInput): Note
   const folderId = input.folderId ?? null;
   // Notes belong to the owner of the folder they are created in (also when an editor creates them).
   const ownerId = folderId ? getFolderFor(db, viewer, folderId, 'write').ownerId : viewer.id;
-  const content = input.content === undefined ? def.createDefault() : checkContent(def, input.content);
-  requireComplete(def, input.title ?? '', content);
+  const checked = input.content === undefined ? def.createDefault() : checkContent(def, input.content);
+  requireComplete(def, input.title ?? '', checked);
   const id = input.id ?? crypto.randomUUID();
   // Any note with this id (also someone else's, or one in the trash) blocks it; the client then loads that note.
   if (input.id && db.select({ id: notes.id }).from(notes).where(eq(notes.id, input.id)).get()) {
     throw conflict('A note with this id already exists', 'note_id_taken');
   }
+  const content = prepareContent(db, def, viewer, id, checked);
   const row = db
     .insert(notes)
     .values({
@@ -226,8 +233,9 @@ export function saveNote(db: Db, viewer: Viewer, id: string, input: SaveNoteInpu
     throw conflict('This note was changed somewhere else', 'note_changed', { details: { current } });
   }
   const def = requireType(row.type);
-  const content = checkContent(def, input.content);
-  requireComplete(def, input.title, content);
+  const checked = checkContent(def, input.content);
+  requireComplete(def, input.title, checked);
+  const content = prepareContent(db, def, viewer, id, checked);
   const updated = db
     .update(notes)
     .set({

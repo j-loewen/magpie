@@ -43,7 +43,7 @@ server {
     server_name magpie.example.com;
     # ssl_certificate …; ssl_certificate_key …;
 
-    client_max_body_size 64m;   # imports of up to 64 MB
+    client_max_body_size 256m;  # imports of up to 256 MB (and File notes up to MAX_FILE_SIZE_MB)
 
     location / {
         proxy_pass http://127.0.0.1:8085;

@@ -1,10 +1,13 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
-import { IconAlignLeft, IconBinaryTree2, IconCode, IconLink, IconListCheck, IconMarkdown, type Icon } from '@tabler/icons-react';
+import { IconAlignLeft, IconBinaryTree2, IconCode, IconLink, IconListCheck, IconMarkdown, IconPaperclip, type Icon } from '@tabler/icons-react';
 import i18next from 'i18next';
+import { filePreview, fileUrl } from '@notes/shared';
 import type { NoteTypeDef } from './define';
 import { checklistType } from './checklist';
 import { ChecklistCardBody } from './checklist/Card';
 import { codeType } from './code';
+import { baseFileName, fileType, type FileContent } from './file';
+import { FileCardBody, fileMeta } from './file/Card';
 import { linkType, parseHttpUrl } from './link';
 import { hostOf, LinkCardBody, linkMeta } from './link/Card';
 import { markdownType } from './markdown';
@@ -36,6 +39,10 @@ export interface NoteTypeClient {
   defaultIconImage?: (meta: unknown) => string | undefined;
   /** Web page whose title can name a new, still untitled note (link notes: their address). */
   titleLookupUrl?: (content: any) => string | undefined;
+  /** A name for a still untitled note, from its content (File notes: the file's name). */
+  titleFromContent?: (content: any) => string | undefined;
+  /** What "Download" saves instead of the readable file of `toFile` (File notes: the file itself). */
+  downloadUrl?: (content: any) => string | undefined;
   /**
    * Where clicking the note in a list goes instead of opening the note (link notes: the web page,
    * in a new tab). The note itself is then opened from its "…" menu.
@@ -73,6 +80,21 @@ export const clientNoteTypes: NoteTypeClient[] = [
       const m = linkMeta(meta);
       return parseHttpUrl(m?.finalUrl || m?.url || '')?.toString();
     },
+    focusTitleOnCreate: false,
+  },
+  {
+    def: fileType,
+    icon: IconPaperclip,
+    color: 'orange',
+    Editor: lazy(() => import('./file/Editor')),
+    CardBody: FileCardBody,
+    cardImage: (meta) => {
+      const m = fileMeta(meta);
+      return m && filePreview(m.mime) === 'image' ? m.url : undefined;
+    },
+    titleFromContent: (content: FileContent) => (content.file ? baseFileName(content.file.name) || undefined : undefined),
+    downloadUrl: (content: FileContent) => (content.file ? fileUrl(content.file.id, true) : undefined),
+    // The file comes first; its name names the note.
     focusTitleOnCreate: false,
   },
   { def: checklistType, icon: IconListCheck, color: 'green', Editor: lazy(() => import('./checklist/Editor')), CardBody: ChecklistCardBody },

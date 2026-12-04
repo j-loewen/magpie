@@ -5,6 +5,7 @@
 - [Folder views and sorting](#folder-views-and-sorting)
 - [Opening, reading and editing notes](#opening-reading-and-editing-notes)
 - [Link previews](#link-previews)
+- [File notes](#file-notes)
 - [Search](#search)
 - [Scheduler](#scheduler)
 - [Trash](#trash)
@@ -34,12 +35,13 @@ Notes of every type live side by side in the same folder. Create one with **New*
 | **Markdown** | Markdown with live preview. |
 | **Code** | Syntax highlighting for more than 100 languages. |
 | **Link** | A web address with a page preview (see [Link previews](#link-previews)). |
+| **File** | A document, picture, recording or any other file, with your own notes about it (see [File notes](#file-notes)). |
 | **Checklist** | Items with sub-items, drag to reorder. Paste a list to get one item per line. Hide done items, or "uncheck all" for lists you reuse. Cards show the first items and the progress. |
 | **Mind map** | Keyboard first: Tab adds a subtopic, Enter a sibling, typing replaces the text. Drag topics to rearrange them, fold branches, undo and redo, pan and zoom (also with touch). |
 
 While editing, click the icon next to a note's name to give it its own icon and colour. **Pin to top** in a note's **…** menu keeps it at the top of its folder.
 
-**Copy** in the **…** menu of a note's card copies the note without opening it: the web address of a link, the plain text of a text note, and the content of other notes (checklists and mind maps as Markdown lists). You can also copy notes you can only view.
+**Copy** in the **…** menu of a note's card copies the note without opening it: the web address of a link, the name of a file, the plain text of a text note, and the content of other notes (checklists and mind maps as Markdown lists). You can also copy notes you can only view.
 
 All keys are listed in [Keyboard shortcuts](keyboard-shortcuts.md).
 
@@ -109,6 +111,17 @@ So a product that is sold out and no longer shows a price keeps its last known p
 
 Some sites block automated requests. Your admin can route those through FlareSolverr (see [Configuration](configuration.md#link-previews)), but some shops (Walmart and Best Buy, for example) block that too. When a site blocks the preview, the link still gets a partial one: a name taken from the web address (shops usually put the product name in it), the site's name and, if available, its icon. A note in the preview says that the page information may be incomplete.
 
+## File notes
+
+A File note keeps one file on your server: a PDF, a picture, a recording, an office document, anything.
+
+- Create one with **New → File**, then drop a file onto it or click **Choose file**. The note is named after the file; rename it if you like.
+- Pictures are shown in the note and on its card. Audio and video play in the note. PDFs, text files, audio and video also open in a new tab with **Open**. Everything else is downloaded with **Download** (also in the note's **…** menu), under the file's own name.
+- **Replace file** (while editing) swaps in another file; the old one is deleted when the note is saved.
+- Files can be up to 50 MB, unless your administrator set another limit (`MAX_FILE_SIZE_MB`, see [Configuration](configuration.md#notes)).
+- Files are encrypted on the server like the rest of your notes. The file's name and your notes about it are searchable; the file's content is not.
+- People you share the note with can view and download the file; those who can edit can also replace it.
+
 ## Search
 
 Ctrl+K jumps to the search box in the sidebar. Search covers note titles and content (including the fetched text of link pages) and matches the beginnings of words, so `pho` finds "photo".
@@ -150,19 +163,19 @@ Nothing is shared unless you share it.
 **Export** (Settings → Import & export, or a folder's menu) downloads a zip with:
 
 - a file the app can import again exactly, and
-- every note as a readable file (Markdown, text, code) in your folder structure.
+- every note as a readable file (Markdown, text, code) in your folder structure. File notes are exported as their file.
 
 Single notes can be downloaded from their menu. Private folders are only included while they are unlocked; notes shared with you are not included.
 
 **Import** (Settings, a folder's menu, or drop files onto a folder) understands:
 
-- an export of this app. Links keep how often they are refreshed automatically, and those that have an interval are fetched even if you turn off page previews for the import.
+- an export of this app. File notes come back with their files (from the zip; an export's JSON file alone has no files, so its File notes are skipped). Links keep how often they are refreshed automatically, and those that have an interval are fetched even if you turn off page previews for the import.
 - **browser bookmarks**: the HTML file Chrome, Firefox, Edge and Safari export. Folders are kept, bookmarks become link notes.
 - Markdown (`.md`), text (`.txt`) and code files, or a zip of them (e.g. from another notes app)
 - mind maps from OPML and FreeMind (`.opml`, `.mm`)
 - `.url` and `.webloc` shortcuts
 
-Imports can be up to 64 MB.
+Imports can be up to 256 MB. Other kinds of files are not imported; to keep one, create a File note for it.
 
 ## Live updates
 
@@ -179,7 +192,14 @@ Magpie can be installed and then runs in its own window, with its own icon. This
 - **iPhone and iPad:** in Safari, Share → **Add to Home Screen**.
 - **Firefox desktop:** can't install web apps; use Chrome or Edge for that.
 
-On Android, the installed app appears in the **Share** menu of other apps: sharing a web page creates a link note, sharing text creates a text note. New shared notes go to Home.
+On **Android** and on **Windows** (app installed with Edge), the installed app appears in the **Share** menu of other apps:
+
+- sharing a web page creates a link note, sharing text creates a text note; the note opens so you can check it
+- sharing files (photos, PDFs, anything) creates a File note for each; text that came along goes into each note's notes. One file opens its note.
+
+New shared notes go to Home. If Magpie doesn't show up for files after an update, reinstall the app: the share menu entry is set up when the app is installed.
+
+On **iPhone and iPad**, apps added to the home screen can't receive shares; Apple doesn't offer this for web apps.
 
 Notes stay on the server, not on the device. When the server can't be reached, the app shows a "Can't reach the server" screen.
 

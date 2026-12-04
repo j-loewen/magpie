@@ -1,4 +1,4 @@
-import type { RefreshHours } from '@notes/shared';
+import type { RefreshHours, StoredFileDto } from '@notes/shared';
 
 export interface NoteEditorProps<C> {
   noteId: string;
@@ -22,6 +22,12 @@ export interface NoteEditorProps<C> {
    * missing for people who can only view the note.
    */
   autoRefresh?: { hours: RefreshHours | null; onChange?: (hours: RefreshHours | null) => void };
+  /**
+   * Upload a file for this note (File notes), also while it is still a new, unsaved one. Progress
+   * goes from 0 to 1. Rejects with an Error whose message is ready to show. Missing when the
+   * note cannot be edited.
+   */
+  uploadFile?: (file: File, onProgress: (fraction: number) => void) => Promise<StoredFileDto>;
 }
 
 /** What a folder card knows about a note (no content, just the summary). */
