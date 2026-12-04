@@ -248,6 +248,16 @@
     "sharedOn": "Shared {{date}}",
     "sharedAgo": "shared {{time}}"
   },
+  "shareTarget": {
+    "title": "Saving what was shared",
+    "saved_one": "{{count}} file saved to Home",
+    "saved_other": "{{count}} files saved to Home",
+    "someFailed_one": "{{count}} file could not be saved. The others are in Home.",
+    "someFailed_other": "{{count}} files could not be saved. The others are in Home.",
+    "missing": "The shared files are no longer here. Share them again.",
+    "failed": "What you shared did not arrive. Share it again.",
+    "goHome": "Go to Home"
+  },
   "search": {
     "placeholder": "Search titles and content",
     "hint": "Type to search all your notes. Words are matched by prefix, so \"plan\" also finds \"planning\".",

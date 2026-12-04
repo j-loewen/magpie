@@ -3,6 +3,18 @@ import { parseHttpUrl } from '@notes/note-types';
 /** What the share sheet passes (manifest `share_target` params). */
 export type ShareTargetSearch = { title?: string; text?: string; url?: string };
 
+/**
+ * The /share page's address, as the service worker makes it (public/sw.js): what was shared, plus
+ * `inbox` when files came along, or `failed` when the share could not be received.
+ */
+export type ShareRouteSearch = ShareTargetSearch & { inbox?: string; failed?: boolean };
+
+export function shareRouteSearch(search: Record<string, unknown>, shared: ShareTargetSearch): ShareRouteSearch {
+  const inbox = typeof search.inbox === 'string' && /^[\w-]{1,64}$/.test(search.inbox) ? search.inbox : undefined;
+  const failed = search.failed === '1' || search.failed === 1 || search.failed === true;
+  return { ...shared, ...(inbox && { inbox }), ...(failed && { failed }) };
+}
+
 const URL_IN_TEXT = /https?:\/\/[^\s<>"']+/i;
 
 /** First web address in a piece of text, without trailing punctuation. */

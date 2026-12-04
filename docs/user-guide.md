@@ -192,7 +192,14 @@ Magpie can be installed and then runs in its own window, with its own icon. This
 - **iPhone and iPad:** in Safari, Share → **Add to Home Screen**.
 - **Firefox desktop:** can't install web apps; use Chrome or Edge for that.
 
-On Android, the installed app appears in the **Share** menu of other apps: sharing a web page creates a link note, sharing text creates a text note. New shared notes go to Home.
+On **Android** and on **Windows** (app installed with Edge), the installed app appears in the **Share** menu of other apps:
+
+- sharing a web page creates a link note, sharing text creates a text note; the note opens so you can check it
+- sharing files (photos, PDFs, anything) creates a File note for each; text that came along goes into each note's notes. One file opens its note.
+
+New shared notes go to Home. If Magpie doesn't show up for files after an update, reinstall the app: the share menu entry is set up when the app is installed.
+
+On **iPhone and iPad**, apps added to the home screen can't receive shares; Apple doesn't offer this for web apps.
 
 Notes stay on the server, not on the device. When the server can't be reached, the app shows a "Can't reach the server" screen.
 

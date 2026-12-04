@@ -13,6 +13,7 @@ export type { MarkdownContent } from './markdown';
 export type { CodeContent } from './code';
 export type { LinkContent } from './link';
 export type { FileContent } from './file';
+export { baseFileName } from './file';
 export type { ChecklistContent, ChecklistItem } from './checklist';
 export type { MindmapContent, MindNode } from './mindmap';
 export { parseHttpUrl } from './link';

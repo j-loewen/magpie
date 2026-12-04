@@ -4,6 +4,7 @@ import { LoginPage, RegisterPage } from './pages/AuthPages';
 import { FolderPage } from './pages/FolderPage';
 import { NoteRedirect } from './components/NoteDialog';
 import { sharedSearch, validateNoteSearch } from './lib/note-dialog';
+import { shareRouteSearch } from './lib/share';
 import { SchedulerPage } from './pages/SchedulerPage';
 import { SearchPage } from './pages/SearchPage';
 import { SharedPage } from './pages/SharedPage';
@@ -57,11 +58,11 @@ const searchRoute = createRoute({
   },
 });
 
-/** Android share sheet (share_target in the web app manifest): turns what was shared into a new note. */
+/** Share sheets of Android and Windows (share_target in the web app manifest): turns what was shared into new notes. */
 const shareRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/share',
-  validateSearch: sharedSearch,
+  validateSearch: (search: Record<string, unknown>) => shareRouteSearch(search, sharedSearch(search)),
   component: function ShareRoute() {
     return <ShareTargetPage shared={shareRoute.useSearch()} />;
   },

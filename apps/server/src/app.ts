@@ -132,6 +132,11 @@ export async function buildApp(config: AppConfig, db: Db) {
     });
   }
 
+  // The share sheet posts shares to /share; the app's service worker receives them (see sw.js).
+  // Without it (not active yet) they land here: the app then asks to share again. The body is
+  // never read.
+  app.post('/share', { onRequest: async (_req, reply) => reply.redirect('/share?failed=1', 303) }, async () => undefined);
+
   app.setNotFoundHandler((req, reply) => {
     // SPA fallback: unknown non-API GETs get index.html so client-side routes work on reload.
     if (webDist && req.method === 'GET' && !req.url.startsWith('/api/')) {
