@@ -43,11 +43,11 @@ export interface SharedContent {
   text?: string;
 }
 
-/** What a note can lack to be saved: a name or a web address. The web app's texts are `note.missing.<…>`. */
-export type Missing = 'name' | 'url';
+/** What a note can lack to be saved: a name, a web address or a file. The web app's texts are `note.missing.<…>`. */
+export type Missing = 'name' | 'url' | 'file';
 
-/** The server's error messages (with the codes `missing_name` and `missing_url`). */
-export const MISSING_TEXT: Record<Missing, string> = { name: 'Enter a name', url: 'Enter a web address' };
+/** The server's error messages (with the codes `missing_name`, `missing_url` and `missing_file`). */
+export const MISSING_TEXT: Record<Missing, string> = { name: 'Enter a name', url: 'Enter a web address', file: 'Choose a file' };
 
 /**
  * What a note needs before it can be saved, or undefined if it can be. New notes are only created, and edits

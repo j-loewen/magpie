@@ -9,7 +9,7 @@ export const ERROR_CODES = [
   // General
   'bad_request', 'unauthorized', 'forbidden', 'not_found', 'conflict', 'internal', 'rate_limited', 'too_large',
   // Validation rules
-  'required', 'too_short', 'too_long', 'username_format', 'pin_format', 'invalid_content', 'missing_name', 'missing_url',
+  'required', 'too_short', 'too_long', 'username_format', 'pin_format', 'invalid_content', 'missing_name', 'missing_url', 'missing_file',
   'mindmap_too_big', 'mindmap_too_deep', 'text_too_long', 'text_too_deep', 'no_topics', 'no_web_address',
   // Accounts and sign-in
   'admin_only', 'wrong_login', 'wrong_current_password', 'username_taken', 'registration_disabled', 'last_admin',
@@ -21,6 +21,8 @@ export const ERROR_CODES = [
   'trash_folder_not_found', 'trash_note_not_found', 'folder_top_level', 'note_top_level', 'folder_other_owner',
   'note_other_owner', 'folder_into_itself', 'unknown_note_type', 'note_id_taken', 'note_not_editable', 'note_changed',
   'already_owner', 'not_shared',
+  // Files of File notes
+  'file_missing', 'upload_too_large',
   // Private folders
   'private_needs_secret', 'unlock_to_delete', 'needs_account_password', 'wrong_account_password', 'no_secret',
   'locked', 'locked_out', 'wrong_pin', 'wrong_password',

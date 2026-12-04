@@ -1,7 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { IMPORT_MAX_BYTES, importQuerySchema } from '@notes/shared';
+import type { AppConfig } from '../config';
 import type { Db } from '../db';
+import type { FileStore } from '../files/store';
 import { badRequest, parse } from '../lib/errors';
 import { requireViewer } from '../plugins/auth';
 import { exportArchive, importUpload } from '../services/transfer';
@@ -16,7 +18,7 @@ export function attachment(fileName: string) {
 
 const exportQuery = z.object({ folderId: z.string().min(1).max(64).optional() });
 
-export async function transferRoutes(app: FastifyInstance, { db }: { db: Db }) {
+export async function transferRoutes(app: FastifyInstance, { db, config, store }: { db: Db; config: AppConfig; store: FileStore }) {
   // Uploads are sent as the raw file body (only within this plugin).
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: IMPORT_MAX_BYTES }, (_req, body, done) =>
     done(null, body),
@@ -26,7 +28,7 @@ export async function transferRoutes(app: FastifyInstance, { db }: { db: Db }) {
   app.get('/api/export', async (req, reply) => {
     const viewer = requireViewer(req);
     const { folderId } = parse(exportQuery, req.query);
-    const { fileName, data } = exportArchive(db, viewer, folderId ?? null);
+    const { fileName, data } = exportArchive(db, viewer, folderId ?? null, store);
     return reply
       .header('content-type', 'application/zip')
       .header('content-disposition', attachment(fileName))
@@ -38,7 +40,10 @@ export async function transferRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const viewer = requireViewer(req);
     const q = parse(importQuerySchema, req.query);
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw badRequest('Send the file as application/octet-stream');
-    const result = importUpload(db, viewer, { name: q.name, data: req.body, folderId: q.folderId ?? null, previews: q.previews === 'true' });
+    const result = importUpload(db, viewer, { name: q.name, data: req.body, folderId: q.folderId ?? null, previews: q.previews === 'true' }, {
+      store,
+      maxBytes: config.maxFileBytes,
+    });
     publish(req, union(folderAudience(db, q.folderId), [viewer.id]));
     return result;
   });

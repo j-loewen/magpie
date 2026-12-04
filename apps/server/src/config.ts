@@ -15,6 +15,8 @@ export interface AppConfig {
   sessionDays: number;
   /** Trashed items are deleted permanently after this many days. */
   trashDays: number;
+  /** Largest file a File note can hold (MAX_FILE_SIZE_MB). */
+  maxFileBytes: number;
   trustProxy: boolean;
   /** Fetch page title, description, image and JSON-LD for link notes. */
   linkPreviews: boolean;
@@ -153,6 +155,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     cookieSecure: bool(env.COOKIE_SECURE, baseUrl?.startsWith('https://') ?? false),
     sessionDays: int(env.SESSION_DAYS, 30),
     trashDays: Math.max(1, int(env.TRASH_DAYS, 30)),
+    maxFileBytes: Math.max(1, int(env.MAX_FILE_SIZE_MB, 50)) * 1024 * 1024,
     trustProxy: bool(env.TRUST_PROXY, false),
     linkPreviews: bool(env.LINK_PREVIEWS, true),
     linkPreviewAllowLan: bool(env.LINK_PREVIEW_ALLOW_LAN, false),

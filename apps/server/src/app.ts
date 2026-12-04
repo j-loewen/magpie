@@ -16,6 +16,8 @@ import { SsoService } from './auth/sso';
 import { meRoutes } from './routes/me';
 import { notesRoutes } from './routes/notes';
 import { linkRoutes } from './routes/links';
+import { fileRoutes } from './routes/files';
+import { fileNoteHooks } from './services/file-notes';
 import { privacyRoutes } from './routes/privacy';
 import { sharingRoutes } from './routes/sharing';
 import { transferRoutes } from './routes/transfer';
@@ -73,7 +75,8 @@ export async function buildApp(config: AppConfig, db: Db) {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'same-origin');
     reply.header('X-Frame-Options', 'DENY');
-    if (String(reply.getHeader('content-type') ?? '').startsWith('text/html')) {
+    // Pages of the app. Stored files set a stricter policy of their own, which must stay (uploads can be HTML).
+    if (String(reply.getHeader('content-type') ?? '').startsWith('text/html') && !reply.hasHeader('content-security-policy')) {
       reply.header('Content-Security-Policy', CSP);
     }
     return payload;
@@ -94,12 +97,12 @@ export async function buildApp(config: AppConfig, db: Db) {
   });
   await app.register(authRoutes, { db, config, sso: new SsoService(config, app.log) });
   await app.register(meRoutes, { db });
-  // Stored files (link preview images): one folder per note, encrypted with the same key as the database.
+  // Stored files (File notes, link preview images): one folder per note, encrypted with the same key as the database.
   const store = new FileStore(db, config.dataDir, config.encryptionKey);
   await app.register(adminRoutes, { db, store });
   // Note types with server-side behaviour.
   const previews = new LinkPreviews(db, store, config, app.log);
-  setNoteHooks(db, { link: previews.hooks(), checklist: checklistHooks(db) });
+  setNoteHooks(db, { link: previews.hooks(), checklist: checklistHooks(db), file: fileNoteHooks(db, store) });
   app.decorate('linkPreviews', previews);
   // A finished link preview changes what viewers of the note see.
   previews.onUpdate = (noteId) => {
@@ -110,10 +113,11 @@ export async function buildApp(config: AppConfig, db: Db) {
   previews.resumePending();
 
   await app.register(notesRoutes, { db, config, store });
-  await app.register(linkRoutes, { db, store, previews });
+  await app.register(linkRoutes, { db, previews });
+  await app.register(fileRoutes, { db, config, store });
   await app.register(privacyRoutes, { db });
   await app.register(sharingRoutes, { db });
-  await app.register(transferRoutes, { db });
+  await app.register(transferRoutes, { db, config, store });
   await app.register(liveRoutes, { db, config });
 
   const webDist = config.webDist;

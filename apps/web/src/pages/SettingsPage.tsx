@@ -240,6 +240,7 @@ function pruneSummary(t: TFunction, r: PruneResultDto): string {
     r.noteFolders && t('settings.storage.noteFolders', { count: r.noteFolders }),
     r.strayFiles && t('settings.storage.strayFiles', { count: r.strayFiles }),
     r.missingFiles && t('settings.storage.missingFiles', { count: r.missingFiles }),
+    r.abandonedUploads && t('settings.storage.abandonedUploads', { count: r.abandonedUploads }),
     r.sessions && t('settings.storage.sessions', { count: r.sessions }),
   ].filter(Boolean);
   const removed = items.length

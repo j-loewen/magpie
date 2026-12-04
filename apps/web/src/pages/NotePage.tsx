@@ -37,10 +37,10 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
-import { canEdit, type NoteDto } from '@notes/shared';
+import { canEdit, type NoteDto, type StoredFileDto } from '@notes/shared';
 import type { Missing, SharedContent } from '@notes/note-types';
 import { getClientNoteType, noteTypeLabel } from '@notes/note-types/client';
-import { api, ApiError, errorMessage } from '../api';
+import { api, ApiError, errorMessage, uploadWithProgress } from '../api';
 import { useMe } from '../auth';
 import { useCreateNote, useFolderIndex, useNote, usePatchNote, useRefreshMeta } from '../data';
 import { useActions } from '../components/Actions';
@@ -239,7 +239,26 @@ function NoteEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lookupUrl]);
 
-  // Leaving loses changes that cannot be saved yet (no name, no web address): ask first.
+  // A new note named after its content, e.g. a File note after its file.
+  const contentTitle = readOnly ? undefined : type?.titleFromContent?.(draft.content);
+  useEffect(() => {
+    if (contentTitle) draft.suggestTitle(contentTitle);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contentTitle]);
+
+  // File notes: the file is stored right away; saving the note makes it the note's file.
+  const uploadFile = readOnly
+    ? undefined
+    : async (file: File, onProgress: (fraction: number) => void) => {
+        const query = new URLSearchParams({ noteId: note.id, name: file.name, ...(file.type && { type: file.type }) });
+        try {
+          return await uploadWithProgress<StoredFileDto>(`/api/files?${query}`, file, onProgress);
+        } catch (err) {
+          throw new Error(errorMessage(err));
+        }
+      };
+
+  // Leaving loses changes that cannot be saved yet (no name, no web address, no file): ask first.
   useBlocker({
     shouldBlockFn: () => {
       const missing = draft.unsavable();
@@ -321,7 +340,9 @@ function NoteEditor({
               </Menu.Label>
               <Menu.Item
                 leftSection={<IconDownload size={16} />}
-                onClick={() => downloadNote({ type: note.type, title: draft.title, content: draft.content, meta: note.meta })}
+                onClick={() =>
+                  downloadNote({ type: note.type, title: draft.title, content: draft.content, meta: note.meta }).catch(notifyError)
+                }
               >
                 {t('note.download')}
               </Menu.Item>
@@ -463,6 +484,7 @@ function NoteEditor({
                       onChange: readOnly ? undefined : (refreshHours) => patch.mutate({ id: note.id, refreshHours }, { onError: notifyError }),
                     }
               }
+              uploadFile={uploadFile}
               value={draft.content}
               onChange={(content: unknown) => draft.edit({ content })}
               readOnly={!isEditing}

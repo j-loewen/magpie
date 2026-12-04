@@ -6,4 +6,5 @@ export * from './links';
 export * from './privacy';
 export * from './sharing';
 export * from './transfer';
+export * from './files';
 export * from './live';

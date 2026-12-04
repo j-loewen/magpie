@@ -42,7 +42,8 @@ Key places on the server:
 | `apps/server/src/db/` | Schema and database opening (encryption) |
 | `apps/server/src/routes/` | HTTP endpoints, one file per area |
 | `apps/server/src/services/` | Business logic: access checks, notes, sharing, privacy, trash, … |
-| `apps/server/src/files/store.ts` | Stored files (encrypted on disk) |
+| `apps/server/src/files/store.ts` | Stored files (encrypted on disk): files of File notes, link preview images |
+| `apps/server/src/routes/files.ts` | Uploading files for File notes, and serving stored files (download, range requests for players) |
 | `apps/server/src/links/` | Link previews: safe fetching, extraction, per-site handlers in `sites/` |
 | `apps/server/src/live/` | Live updates over Server-Sent Events |
 

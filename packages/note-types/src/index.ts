@@ -1,6 +1,7 @@
 import type { NoteTypeDef } from './define';
 import { checklistType } from './checklist';
 import { codeType } from './code';
+import { fileType } from './file';
 import { linkType } from './link';
 import { markdownType } from './markdown';
 import { mindmapType } from './mindmap';
@@ -11,6 +12,7 @@ export type { RichMark, RichNode, TextContent } from './text';
 export type { MarkdownContent } from './markdown';
 export type { CodeContent } from './code';
 export type { LinkContent } from './link';
+export type { FileContent } from './file';
 export type { ChecklistContent, ChecklistItem } from './checklist';
 export type { MindmapContent, MindNode } from './mindmap';
 export { parseHttpUrl } from './link';
@@ -18,7 +20,7 @@ export { cleanUrl } from './link/clean-url';
 export { articleFacts, bookFacts, durationMinutes, encyclopediaFacts, formatArticleFacts, formatBookFacts, formatEncyclopediaFacts, formatFacts, formatMediaFacts, formatMinutes, formatMusicFacts, formatPodcastFacts, formatQuestionFacts, formatRecipeFacts, formatSoftwareFacts, formatVideoFacts, lostDetails, mediaFacts, musicFacts, pageFactsText, podcastFacts, productFacts, questionFacts, recipeFacts, softwareFacts, videoFacts, type ArticleFacts, type BookFacts, type EncyclopediaFacts, type MediaFacts, type MusicFacts, type PodcastFacts, type ProductFacts, type QuestionFacts, type RecipeFacts, type SoftwareFacts, type VideoFacts } from './link/product';
 
 /** All note types, in the order they are offered in "New note" menus. */
-export const noteTypeList: NoteTypeDef<any>[] = [markdownType, linkType, checklistType, mindmapType, textType, codeType];
+export const noteTypeList: NoteTypeDef<any>[] = [markdownType, linkType, fileType, checklistType, mindmapType, textType, codeType];
 
 const byId = new Map(noteTypeList.map((t) => [t.id, t]));
 export const getNoteType = (id: string): NoteTypeDef<any> | undefined => byId.get(id);

@@ -1,7 +1,17 @@
 import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { z } from 'zod';
-import { noteColorSchema, noteIconSchema, refreshHoursSchema, type ErrorCode, type ErrorInfo, type ImportResultDto, type RefreshHours } from '@notes/shared';
+import {
+  fileExtension,
+  filePreview,
+  noteColorSchema,
+  noteIconSchema,
+  refreshHoursSchema,
+  type ErrorCode,
+  type ErrorInfo,
+  type ImportResultDto,
+  type RefreshHours,
+} from '@notes/shared';
 import {
   cleanText,
   getNoteType,
@@ -10,9 +20,11 @@ import {
   noteTypeForExtension,
   parseHttpUrl,
   upgradeContent,
+  type FileContent,
 } from '@notes/note-types';
 import type { Db } from '../db';
 import { folders, notes, type FolderRow, type NoteRow } from '../db/schema';
+import { NOTE_FILE, type FileStore } from '../files/store';
 import { badRequest } from '../lib/errors';
 import { getFolderFor, hiddenFolderIds, type Viewer } from './access';
 import { isBookmarksFile, parseBookmarks, type BookmarkFolder } from './bookmarks';
@@ -20,7 +32,8 @@ import { runAfterSave } from './notes';
 
 /*
  * Export: a zip with notes-export.json (everything needed to restore the notes exactly) plus
- * every note as a readable file (Markdown, text, code…) in the folder structure.
+ * every note as a readable file (Markdown, text, code…) in the folder structure. File notes
+ * are exported as their file, which the manifest points to, so importing brings them back.
  * Import: such an export, a zip of Markdown/text/code files (e.g. from another notes app),
  * a browser bookmarks file, or single files. Imported items get new ids.
  */
@@ -31,7 +44,7 @@ const MANIFEST = 'notes-export.json';
 const MAX_NOTES = 20_000;
 const MAX_FOLDERS = 5_000;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const MAX_UNZIPPED_BYTES = 256 * 1024 * 1024;
+const MAX_UNZIPPED_BYTES = 512 * 1024 * 1024;
 const MAX_ENTRIES = 30_000;
 const SKIPPED_LISTED = 50;
 
@@ -64,7 +77,17 @@ function uniqueNamer() {
   };
 }
 
-export function exportArchive(db: Db, viewer: Viewer, folderId: string | null): { fileName: string; data: Uint8Array } {
+/** The bytes of a File note's file, if it can be read. */
+function noteFileBytes(store: FileStore, note: NoteRow, content: unknown): { bytes: Buffer; name: string; mime: string } | undefined {
+  if (note.type !== 'file') return undefined;
+  const ref = (content as FileContent | null)?.file;
+  const row = ref ? store.get(ref.id) : undefined;
+  if (!ref || !row || row.noteId !== note.id || row.kind !== NOTE_FILE) return undefined;
+  const bytes = store.read(row);
+  return bytes && { bytes, name: ref.name, mime: row.mime };
+}
+
+export function exportArchive(db: Db, viewer: Viewer, folderId: string | null, store: FileStore): { fileName: string; data: Uint8Array } {
   const hidden = hiddenFolderIds(db, viewer);
   const rootFolder = folderId ? getFolderFor(db, viewer, folderId, 'read') : null;
 
@@ -112,10 +135,22 @@ export function exportArchive(db: Db, viewer: Viewer, folderId: string | null): 
     } catch {
       // Unreadable content is exported as stored.
     }
-    const file = noteToFile(def, readable, n.title);
     const dir = dirOf.get(n.folderId) ?? '';
-    const path = `${dir}${nameIn(dir, safeName(n.title || fallbackTitle(n), 'Untitled'), `.${file.ext}`)}`;
-    files[path] = [strToU8(file.text), { mtime: n.updatedAt }];
+    const title = safeName(n.title || fallbackTitle(n), 'Untitled');
+    const stored = noteFileBytes(store, n, readable);
+    let path: string;
+    if (stored) {
+      // The file itself, under the note's name with the file's extension.
+      const ext = fileExtension(stored.name);
+      path = `${dir}${nameIn(dir, title, ext ? `.${ext}` : '')}`;
+      // Pictures, sound and video are compressed already.
+      const level = filePreview(stored.mime) && !stored.mime.startsWith('text/') ? 0 : 6;
+      files[path] = [new Uint8Array(stored.bytes.buffer, stored.bytes.byteOffset, stored.bytes.byteLength), { mtime: n.updatedAt, level }];
+    } else {
+      const file = noteToFile(def, readable, n.title);
+      path = `${dir}${nameIn(dir, title, `.${file.ext}`)}`;
+      files[path] = [strToU8(file.text), { mtime: n.updatedAt }];
+    }
     return {
       id: n.id,
       folderId: n.folderId === rootFolder?.id ? null : n.folderId,
@@ -153,8 +188,9 @@ export function exportArchive(db: Db, viewer: Viewer, folderId: string | null): 
   return { fileName: `${base}-${today()}.zip`, data: zipSync(files, { level: 6 }) };
 }
 
-/** Untitled links are named after their address in exports. */
+/** Untitled links are named after their address in exports, File notes after their file. */
 function fallbackTitle(n: NoteRow) {
+  if (n.type === 'file') return String((n.content as { file?: { name?: unknown } } | null)?.file?.name ?? '');
   if (n.type !== 'link') return '';
   const url = parseHttpUrl(String((n.content as { url?: unknown })?.url ?? ''));
   return url ? url.hostname.replace(/^www\./, '') : '';
@@ -208,6 +244,8 @@ class Importer {
     private readonly db: Db,
     private readonly viewer: Viewer,
     private readonly ownerId: string,
+    /** Where the files of File notes go, and how large they may be. */
+    private readonly files: { store: FileStore; maxBytes: number },
   ) {}
 
   skip(name: string, reason: string, info: ErrorCode | ErrorInfo) {
@@ -243,6 +281,8 @@ class Importer {
       refreshHours?: RefreshHours | null;
       createdAt?: Date;
       updatedAt?: Date;
+      /** A File note's file, from the export. */
+      bytes?: Uint8Array;
     },
   ) {
     const def = getNoteType(input.type);
@@ -258,6 +298,22 @@ class Importer {
         this.skip(source, err instanceof Error ? err.message : 'Invalid content', err instanceof NoteContentError ? err.info : 'invalid_content');
         return;
       }
+    }
+    // A File note's file gets a new id; ids in the export are never trusted.
+    const fileRef = def?.id === 'file' && typeVersion === def.version ? (content as FileContent).file : null;
+    let file: { id: string; bytes: Uint8Array } | undefined;
+    if (fileRef) {
+      if (!input.bytes) {
+        this.skip(source, 'The file is missing from the export', 'file_missing');
+        return;
+      }
+      if (input.bytes.length > this.files.maxBytes) {
+        const maxMb = Math.round(this.files.maxBytes / 1024 / 1024);
+        this.skip(source, `Files can be at most ${maxMb} MB`, { code: 'upload_too_large', params: { maxMb } });
+        return;
+      }
+      file = { id: crypto.randomUUID(), bytes: input.bytes };
+      content = { ...(content as FileContent), file: { ...fileRef, id: file.id, size: input.bytes.length } } satisfies FileContent;
     }
     if (++this.notes > MAX_NOTES) {
       throw badRequest(`An import can create at most ${MAX_NOTES} notes`, 'import_too_many_notes', { params: { max: MAX_NOTES } });
@@ -284,6 +340,18 @@ class Importer {
       })
       .returning()
       .get();
+    if (file && fileRef) {
+      this.files.store.save({
+        id: file.id,
+        ownerId: this.ownerId,
+        noteId: row.id,
+        kind: NOTE_FILE,
+        name: fileRef.name,
+        mime: fileRef.mime,
+        ext: fileExtension(fileRef.name),
+        data: Buffer.from(file.bytes.buffer, file.bytes.byteOffset, file.bytes.byteLength),
+      });
+    }
     this.created.push(row);
   }
 
@@ -308,7 +376,8 @@ class Importer {
     return true;
   }
 
-  manifest(parentId: string | null, m: Manifest) {
+  /** `entries`: the files of the export (paths relative to the manifest), for File notes. */
+  manifest(parentId: string | null, m: Manifest, entries = new Map<string, Uint8Array>()) {
     if (m.version > EXPORT_VERSION) throw badRequest('This export was made by a newer version of the app', 'import_newer_version');
     // Create folders parents-first; folders whose parent is missing go to the top of the import.
     const newIds = new Map<string, string>();
@@ -340,6 +409,7 @@ class Importer {
         refreshHours: n.refreshHours,
         createdAt: parseDate(n.createdAt),
         updatedAt: parseDate(n.updatedAt),
+        bytes: n.type === 'file' && n.file ? entries.get(n.file) : undefined,
       });
     }
   }
@@ -430,12 +500,13 @@ export function importUpload(
   db: Db,
   viewer: Viewer,
   input: { name: string; data: Uint8Array; folderId: string | null; previews: boolean },
+  files: { store: FileStore; maxBytes: number },
 ): ImportResultDto {
   // Imports go into a folder I can edit (and belong to its owner), or my own top level.
   const ownerId = input.folderId ? getFolderFor(db, viewer, input.folderId, 'write').ownerId : viewer.id;
   const target = input.folderId;
   const ext = input.name.includes('.') ? input.name.slice(input.name.lastIndexOf('.') + 1).toLowerCase() : '';
-  const importer = new Importer(db, viewer, ownerId);
+  const importer = new Importer(db, viewer, ownerId, files);
 
   const result = db.transaction(() => {
     let created: string | null = null;
@@ -446,7 +517,10 @@ export function importUpload(
       const manifest = manifestEntry && parseManifest(strFromU8(manifestEntry[1]));
       if (manifest) {
         created = importer.folder(target, manifest.name ?? `Imported notes ${today()}`);
-        importer.manifest(created, manifest);
+        // Paths in the manifest are relative to its directory.
+        const base = manifestEntry[0].slice(0, manifestEntry[0].length - MANIFEST.length);
+        const byPath = new Map(entries.filter(([p]) => p.startsWith(base)).map(([p, bytes]) => [p.slice(base.length), bytes]));
+        importer.manifest(created, manifest, byPath);
       } else {
         created = importer.folder(target, baseName(input.name));
         importer.tree(created, entries);

@@ -33,7 +33,7 @@ Optionally add a `CardBody` for folder cards (see the checklist type).
 
 If the type needs work on the server, such as fetching link metadata, register hooks for it in `apps/server/src/app.ts`. See `apps/server/src/note-hooks.ts`, and `apps/server/src/links/` for an example.
 
-Hooks run after saves. They can add searchable text, and attach a `meta` object that the editor and cards receive.
+Hooks run after saves. They can add searchable text, and attach a `meta` object that the editor and cards receive. A `prepareContent` hook runs before a note is created or saved: it can refuse the content with an error, or adjust it (the File type checks that the note may use its file; see `apps/server/src/services/file-notes.ts`).
 
 ## Unknown types
 
