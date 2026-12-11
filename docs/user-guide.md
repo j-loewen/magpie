@@ -170,7 +170,7 @@ Single notes can be downloaded from their menu. Private folders are only include
 **Import** (Settings, a folder's menu, or drop files onto a folder) understands:
 
 - an export of this app. File notes come back with their files (from the zip; an export's JSON file alone has no files, so its File notes are skipped). Links keep how often they are refreshed automatically, and those that have an interval are fetched even if you turn off page previews for the import.
-- **browser bookmarks**: the HTML file Chrome, Firefox, Edge and Safari export. Folders are kept, bookmarks become link notes.
+- **browser bookmarks**: the HTML file Chrome, Firefox, Edge and Safari export. They go straight into the folder you import into (or Home), with the browser's folders kept below it; bookmarks become link notes.
 - Markdown (`.md`), text (`.txt`) and code files, or a zip of them (e.g. from another notes app)
 - mind maps from OPML and FreeMind (`.opml`, `.mm`)
 - `.url` and `.webloc` shortcuts

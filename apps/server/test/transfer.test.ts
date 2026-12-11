@@ -197,21 +197,21 @@ describe('import', () => {
     expect(await imported(edit({ Daily: 0.001, Never: 'often', Text: 1 }))).toEqual({ Daily: null, Never: null, Text: null });
   });
 
-  it('imports browser bookmarks as link notes in folders', async () => {
+  it('imports browser bookmarks as link notes in folders, straight into Home', async () => {
     const { res, body } = await upload(alice, 'bookmarks.html', bookmarksHtml);
     expect(res.statusCode, res.body).toBe(200);
-    expect(body).toMatchObject({ folders: 4, notes: 4, skippedCount: 2 });
+    // No folder named after the file: its contents land at the top level.
+    expect(body).toMatchObject({ folderId: null, folders: 3, notes: 4, skippedCount: 2 });
     expect(body.skipped.map((s) => s.name)).toEqual(['Bookmarklet', 'Most visited']);
 
     const tree = await folders(alice);
-    const root = tree.find((f) => f.id === body.folderId)!;
-    expect(root.name).toBe('bookmarks');
+    expect(tree.find((f) => f.name === 'bookmarks')).toBeUndefined();
     const toolbar = tree.find((f) => f.name === 'Bookmarks Toolbar')!;
-    expect(toolbar.parentId).toBe(root.id);
+    expect(toolbar.parentId).toBeNull();
     expect(tree.find((f) => f.name === 'Recipes')!.parentId).toBe(toolbar.id);
     expect(tree.find((f) => f.name === 'Empty folder')!.parentId).toBe(toolbar.id);
 
-    expect((await notesIn(alice, root.id)).map((n) => n.title).sort()).toEqual(['Last one', 'Top level & first']);
+    expect((await notesIn(alice, null)).map((n) => n.title).sort()).toEqual(['Last one', 'Top level & first']);
     const news = (await notesIn(alice, toolbar.id))[0]!;
     expect(news.createdAt).toBe(new Date(1_700_000_100_000).toISOString());
     expect((await fullNote(alice, news.id)).content).toEqual({ url: 'https://news.example.org/', description: 'Daily news site\nwith two lines' });
@@ -221,6 +221,18 @@ describe('import', () => {
     expect((await fullNote(alice, pancakes.id)).content).toMatchObject({ url: 'https://cook.example.net/pancakes?a=1&b=2' });
     // previews=false: nothing queued.
     expect(db.select().from(linkMeta).all()).toHaveLength(0);
+  });
+
+  it('imports browser bookmarks into the chosen folder', async () => {
+    const target = await folder(alice, 'Inbox');
+    const { body } = await upload(alice, 'bookmarks.html', bookmarksHtml, `&folderId=${target.id}`);
+    expect(body).toMatchObject({ folderId: null, folders: 3, notes: 4 });
+    expect((await folders(alice)).find((f) => f.name === 'Bookmarks Toolbar')!.parentId).toBe(target.id);
+    expect((await notesIn(alice, target.id)).map((n) => n.title).sort()).toEqual(['Last one', 'Top level & first']);
+
+    // Only empty folders still count as an import.
+    const empty = '<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><p><DT><H3>Nothing yet</H3><DL><p></DL><p></DL>';
+    expect((await upload(alice, 'empty.html', empty)).body).toMatchObject({ folders: 1, notes: 0 });
   });
 
   it('imports single files by extension into the chosen folder', async () => {
