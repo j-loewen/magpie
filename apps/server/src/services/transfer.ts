@@ -532,13 +532,14 @@ export function importUpload(
         created = importer.folder(target, manifest.name ?? `Imported notes ${today()}`);
         importer.manifest(created, manifest);
       } else if ((ext === 'html' || ext === 'htm') && isBookmarksFile(text)) {
-        created = importer.folder(target, baseName(input.name));
-        importer.bookmarks(created, parseBookmarks(text));
+        // Straight into the target: the browser's own folders (toolbar, menu…) are kept below it.
+        importer.bookmarks(target, parseBookmarks(text));
       } else if (!importer.file(target, input.name, input.data)) {
         throw badRequest(`"${input.name}" is not a supported file type`, 'import_unsupported', { params: { name: input.name } });
       }
     }
-    if (importer.notes === 0 && importer.folders <= 1) {
+    // The folder created for the import itself does not count as something imported.
+    if (importer.notes === 0 && importer.folders <= (created ? 1 : 0)) {
       const first = importer.skipped[0];
       if (!first) throw badRequest('Nothing to import was found in this file', 'import_nothing');
       throw badRequest(`Nothing could be imported: ${first.name}: ${first.reason}`, 'import_nothing_reason', {
