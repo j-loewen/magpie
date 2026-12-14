@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files opened from a note, for the app that shows them. Nothing else in the cache. -->
+<paths>
+    <cache-path name="open" path="open/" />
+</paths>

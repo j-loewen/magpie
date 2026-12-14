@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { CSRF_HEADER, CSRF_HEADER_VALUE } from '@notes/shared';
 import { client, makeApp } from './helpers';
@@ -216,6 +216,101 @@ describe('sign-in with OpenID Connect', () => {
     // That attempt is used up now, also with the right cookie.
     const replay = await app.inject({ method: 'GET', url: `/api/auth/sso/oidc/callback?code=x&state=${state}`, headers: { cookie: `notes_sso=${state}` } });
     expect(replay.headers.location).toMatch(/expired/);
+  });
+});
+
+describe('sign-in started in the Windows or Android app', () => {
+  /** Starts in the app and approves in a browser without any of the app's cookies. */
+  async function viaBrowser(github: { id: number; login: string }, opts: { mode?: 'login' | 'link'; session?: string; cancel?: boolean } = {}) {
+    const started = await app.inject({
+      method: 'POST',
+      url: '/api/auth/sso/github/start',
+      payload: { mode: opts.mode ?? 'login', app: true },
+      headers: { [CSRF_HEADER]: CSRF_HEADER_VALUE, ...(opts.session && { cookie: `notes_sid=${opts.session}` }) },
+    });
+    expect(started.statusCode, started.body).toBe(200);
+    const secret = started.cookies.find((c) => c.name === 'notes_sso_app')!;
+    expect(secret).toMatchObject({ httpOnly: true, secure: true, path: '/api/auth/sso/' });
+    expect(cookieOf(started, 'notes_sso')).toBeUndefined();
+    // Nothing in the address of the provider gives the secret away.
+    expect(started.json().url).not.toContain(secret.value);
+    const auth = new URL(started.json().url);
+    const code = `code-${Math.random().toString(36).slice(2)}`;
+    codes.set(code, { challenge: auth.searchParams.get('code_challenge')!, github });
+    const query = new URLSearchParams({ state: auth.searchParams.get('state')!, ...(opts.cancel ? { error: 'access_denied' } : { code }) });
+    const browser = await app.inject({ method: 'GET', url: `/api/auth/sso/github/callback?${query}` });
+    // The browser itself is never signed in.
+    expect(cookieOf(browser, 'notes_sid')).toBeFalsy();
+    const back = new URL(String(browser.headers.location), 'https://notes.example');
+    expect(back.pathname).toBe('/app-sign-in');
+    return { secret: secret.value, handoff: back.searchParams.get('code')! };
+  }
+  const finish = (code: string, cookies: Record<string, string | undefined>) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/auth/sso/finish',
+      payload: { code },
+      headers: {
+        [CSRF_HEADER]: CSRF_HEADER_VALUE,
+        cookie: Object.entries(cookies).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join('; '),
+      },
+    });
+
+  it('signs in the app, once', async () => {
+    await start();
+    const { secret, handoff } = await viaBrowser({ id: 7, login: 'jane' });
+    const res = await finish(handoff, { notes_sso_app: secret });
+    expect(res.json()).toEqual({ redirectTo: '/' });
+    expect((await me(cookieOf(res, 'notes_sid'))).username).toBe('jane');
+
+    const again = await finish(handoff, { notes_sso_app: secret });
+    expect(ssoInfo(again.json().redirectTo)).toEqual({ code: 'sso_expired' });
+    expect(cookieOf(again, 'notes_sid')).toBeFalsy();
+  });
+
+  it('needs the secret of the app that started it', async () => {
+    await start();
+    for (const other of [undefined, 'guess', (await viaBrowser({ id: 8, login: 'mallory' })).secret]) {
+      const { handoff, secret } = await viaBrowser({ id: 7, login: 'jane' });
+      const res = await finish(handoff, { notes_sso_app: other });
+      expect(ssoInfo(res.json().redirectTo)).toEqual({ code: 'sso_expired' });
+      expect(cookieOf(res, 'notes_sid')).toBeFalsy();
+      // A wrong attempt uses the code up.
+      expect(cookieOf(await finish(handoff, { notes_sso_app: secret }), 'notes_sid')).toBeFalsy();
+    }
+    expect((await app.inject({ method: 'GET', url: '/api/auth/status' })).json().needsSetup).toBe(true);
+  });
+
+  it('does not keep the result for long', async () => {
+    await start();
+    const { secret, handoff } = await viaBrowser({ id: 7, login: 'jane' });
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 3 * 60 * 1000);
+    const res = await finish(handoff, { notes_sso_app: secret });
+    clock.mockRestore();
+    expect(ssoInfo(res.json().redirectTo)).toEqual({ code: 'sso_expired' });
+  });
+
+  it('connects an account only for the user who started it, and reports errors in the app', async () => {
+    await start();
+    const alice = client(app);
+    await alice.register('alice');
+    const session = alice.cookie()!.replace('notes_sid=', '');
+
+    const signedOut = await viaBrowser({ id: 9, login: 'octocat' }, { mode: 'link', session });
+    const refused = (await finish(signedOut.handoff, { notes_sso_app: signedOut.secret })).json().redirectTo;
+    expect(refused).toMatch(/^\/settings\?/);
+    expect(ssoInfo(refused)).toEqual({ code: 'sso_signed_out' });
+    expect((await alice.get('/api/me/identities')).json()).toEqual([]);
+
+    const cancelled = await viaBrowser({ id: 9, login: 'octocat' }, { mode: 'link', session, cancel: true });
+    const failed = (await finish(cancelled.handoff, { notes_sso_app: cancelled.secret, notes_sid: session })).json().redirectTo;
+    expect(ssoInfo(failed)).toEqual({ code: 'sso_cancelled' });
+
+    const ok = await viaBrowser({ id: 9, login: 'octocat' }, { mode: 'link', session });
+    const res = await finish(ok.handoff, { notes_sso_app: ok.secret, notes_sid: session });
+    expect(res.json()).toEqual({ redirectTo: '/settings?sso_linked=github' });
+    expect((await alice.get('/api/me/identities')).json()).toEqual([expect.objectContaining({ label: 'octocat' })]);
   });
 });
 

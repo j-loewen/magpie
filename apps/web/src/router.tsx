@@ -1,5 +1,7 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet } from '@tanstack/react-router';
+import { SSO_FINISH_PATH } from '@notes/shared';
 import { AppLayout } from './components/AppLayout';
+import { AppSignInPage, SsoFinishPage } from './pages/AppSignInPages';
 import { LoginPage, RegisterPage } from './pages/AuthPages';
 import { FolderPage } from './pages/FolderPage';
 import { NoteRedirect } from './components/NoteDialog';
@@ -15,6 +17,26 @@ const rootRoute = createRootRoute({ component: Outlet });
 
 const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: '/login', component: LoginPage });
 const registerRoute = createRoute({ getParentRoute: () => rootRoute, path: '/register', component: RegisterPage });
+
+const codeSearch = (search: Record<string, unknown>): { code: string } => ({ code: typeof search.code === 'string' ? search.code : '' });
+/** System browser: back to the Windows or Android app after signing in at a provider. */
+const appSignInRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/app-sign-in',
+  validateSearch: codeSearch,
+  component: function AppSignInRoute() {
+    return <AppSignInPage code={appSignInRoute.useSearch().code} />;
+  },
+});
+/** In the app: the second half of that sign-in. */
+const ssoFinishRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: SSO_FINISH_PATH,
+  validateSearch: codeSearch,
+  component: function SsoFinishRoute() {
+    return <SsoFinishPage code={ssoFinishRoute.useSearch().code} />;
+  },
+});
 
 /**
  * Everything below requires login (guarded in AppLayout). Every page can have a note open in a
@@ -58,7 +80,7 @@ const searchRoute = createRoute({
   },
 });
 
-/** Share sheets of Android and Windows (share_target in the web app manifest): turns what was shared into new notes. */
+/** Share sheets of Android and Windows (share_target in the web app manifest, or the Android app): turns what was shared into new notes. */
 const shareRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/share',
@@ -87,6 +109,8 @@ const adminUsersRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   loginRoute,
   registerRoute,
+  appSignInRoute,
+  ssoFinishRoute,
   appRoute.addChildren([homeRoute, folderRoute, noteRoute, searchRoute, shareRoute, trashRoute, schedulerRoute, sharedRoute, settingsRoute, adminUsersRoute]),
 ]);
 

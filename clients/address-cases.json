@@ -1,0 +1,19 @@
+[
+  { "input": "http://192.168.1.5:8085", "try": ["http://192.168.1.5:8085"] },
+  { "input": "  https://magpie.example.com/  ", "try": ["https://magpie.example.com"] },
+  { "input": "https://magpie.example.com/f/1?x=2#y", "try": ["https://magpie.example.com"] },
+  { "input": "192.168.1.5:8085", "try": ["https://192.168.1.5:8085", "http://192.168.1.5:8085"] },
+  { "input": "magpie.example.com", "try": ["https://magpie.example.com", "http://magpie.example.com"] },
+  { "input": "notes/search", "try": ["https://notes", "http://notes"] },
+  { "input": "HTTP://Notes.LAN:80", "try": ["http://notes.lan"] },
+  { "input": "https://notes.lan:443", "try": ["https://notes.lan"] },
+  { "input": "http://user:secret@notes.lan:8085", "try": ["http://notes.lan:8085"] },
+  { "input": "http://[fd00::5]:8085", "try": ["http://[fd00::5]:8085"] },
+  { "input": "", "try": null },
+  { "input": "my notes", "try": null },
+  { "input": "ftp://notes.lan", "try": null },
+  { "input": "javascript:alert(1)", "try": null },
+  { "input": "file:///C:/Windows", "try": null },
+  { "input": "http://", "try": null },
+  { "input": "notes.lan:99999", "try": null }
+]

@@ -37,6 +37,7 @@
     "github": "Magpie on GitHub",
     "signOut": "Sign out",
     "install": "Install app",
+    "changeServer": "Change server",
     "installIosTitle": "Install Magpie",
     "installIosText": "In Safari, tap the Share button, then “Add to Home Screen”.",
     "theme": {
@@ -55,6 +56,12 @@
     "signInWith": "Sign in with {{name}}",
     "signUpWith": "Sign up with {{name}}",
     "or": "or",
+    "app": {
+      "continueInBrowser": "Continue in your browser. When you are done there, it brings you back to the app.",
+      "backTitle": "Back to the Magpie app",
+      "backText": "You can finish in the app and close this page. If the app did not open by itself, use the button.",
+      "open": "Open Magpie"
+    },
     "username": "Username",
     "usernameHint": "Letters, digits, dot, dash, underscore",
     "displayName": "Display name",
@@ -448,6 +455,17 @@
       "hint": "Export downloads a zip with all your notes: a file the app can import again, plus every note as a readable file (Markdown, text, code) in your folder structure. Private folders are included only while they are unlocked. Notes shared with you are not included.",
       "export": "Export all my notes",
       "importHint": "Import accepts exports from this app, browser bookmarks, Markdown, text and code files (or a zip of them), and OPML or FreeMind mind maps. Folders and single notes can also be exported from their menu."
+    },
+    "apps": {
+      "title": "Apps for phone and computer",
+      "description": "The Magpie apps for Android and Windows show this server in their own window, also without HTTPS. On Android you can share links, pictures and files from other apps to Magpie.",
+      "address": "Server address",
+      "addressHint": "The address your phone can reach this server at.",
+      "invalid": "Enter an address that starts with http:// or https://",
+      "localhost": "“{{host}}” only works on this computer. Enter the server's address in your network, e.g. http://192.168.1.5:8085.",
+      "qrLabel": "QR code of {{address}}",
+      "scan": "Scan the code in the Android app, or enter the address in either app.",
+      "download": "Download the apps"
     },
     "storage": {
       "title": "Storage (admin)",

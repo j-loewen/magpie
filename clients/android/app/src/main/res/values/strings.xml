@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Magpie</string>
+    <string name="change_server">Change server</string>
+    <string name="scan_prompt">Scan the code in Magpie under Settings → Apps</string>
+    <string name="share_failed">Magpie could not read what you shared.</string>
+    <string name="share_some_failed">Magpie could not read some of the shared files.</string>
+    <string name="file_failed">The file could not be loaded.</string>
+    <string name="download_saved">File saved</string>
+    <string name="download_failed">The file could not be saved.</string>
+    <string name="old_webview">Update “Android System WebView” in the Play Store to use Magpie.</string>
+    <string name="no_app">No app can open this link.</string>
+    <string name="no_file_app">No app can choose a file.</string>
+</resources>

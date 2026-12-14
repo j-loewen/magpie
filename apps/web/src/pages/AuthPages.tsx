@@ -9,8 +9,10 @@ import { errorMessage } from '../api';
 import { readSsoError, startSso, useAuthStatus, useLogin, useMe, useRegister } from '../auth';
 import { Logo } from '../components/Logo';
 import { ThemeToggle } from '../components/ThemeControls';
+import { changeServer, shell } from '../lib/shell';
 
-function AuthCard({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children: ReactNode }) {
+export function AuthCard({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children: ReactNode }) {
+  const { t } = useTranslation();
   return (
     <Center mih="100dvh" p="md">
       <Stack w="100%" maw={400} gap="lg">
@@ -29,6 +31,11 @@ function AuthCard({ title, subtitle, children }: { title: string; subtitle?: Rea
           )}
           {children}
         </Paper>
+        {shell && (
+          <Anchor component="button" type="button" size="sm" c="dimmed" onClick={changeServer}>
+            {t('layout.changeServer')}
+          </Anchor>
+        )}
       </Stack>
     </Center>
   );
@@ -41,15 +48,23 @@ function ProviderButtons({ providers, verb }: { providers: SsoProviderDto[]; ver
   const { t } = useTranslation();
   const [busy, setBusy] = useState<SsoProvider | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [inBrowser, setInBrowser] = useState(false);
   if (providers.length === 0) return null;
   const go = (p: SsoProvider) => {
     setBusy(p);
     setError(null);
-    // On success the browser leaves for the provider's page.
-    startSso(p, 'login').catch((err) => {
-      setBusy(null);
-      setError(errorMessage(err));
-    });
+    // On success the browser leaves for the provider's page, or the app opens it in the system browser.
+    startSso(p, 'login').then(
+      (stays) => {
+        if (!stays) return;
+        setBusy(null);
+        setInBrowser(true);
+      },
+      (err) => {
+        setBusy(null);
+        setError(errorMessage(err));
+      },
+    );
   };
   return (
     <Stack gap="xs" mb="md">
@@ -58,6 +73,7 @@ function ProviderButtons({ providers, verb }: { providers: SsoProviderDto[]; ver
           {error}
         </Alert>
       )}
+      {inBrowser && !error && <Alert>{t('auth.app.continueInBrowser')}</Alert>}
       {providers.map((p) => {
         const Icon = PROVIDER_ICON[p.id];
         return (

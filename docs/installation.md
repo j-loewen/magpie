@@ -5,7 +5,7 @@ Magpie runs as a single Docker container. All data (the database and stored file
 ## Requirements
 
 - Docker with the Compose plugin (`docker compose`)
-- For sign-in with GitHub/OIDC and for installing the app on phones: a domain with HTTPS (see [Reverse proxy and HTTPS](reverse-proxy.md))
+- For sign-in with GitHub/OIDC and for installing Magpie from the browser (the [apps for Windows and Android](apps.md) work without): a domain with HTTPS (see [Reverse proxy and HTTPS](reverse-proxy.md))
 
 ## Install
 

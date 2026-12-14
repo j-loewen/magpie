@@ -22,6 +22,7 @@ Everything about running, using and developing Magpie. For a quick overview, see
 ## Using it
 
 - [User guide](user-guide.md): folders, note types, views, sharing, private folders, import and export
+- [Apps for Windows and Android](apps.md): installing, connecting to your server, sharing to Magpie
 - [Keyboard shortcuts](keyboard-shortcuts.md)
 
 ## Developing it

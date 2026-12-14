@@ -5,6 +5,7 @@ import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import { eq, sql } from 'drizzle-orm';
+import { APP_ID } from '@notes/shared';
 import type { AppConfig } from './config';
 import type { Db } from './db';
 import { purgeExpiredSessions } from './auth/sessions';
@@ -93,7 +94,8 @@ export async function buildApp(config: AppConfig, db: Db) {
 
   app.get('/api/health', async () => {
     db.run(sql`select 1`);
-    return { ok: true };
+    // `app` tells the Windows and Android apps that this address is a Magpie server.
+    return { ok: true, app: APP_ID };
   });
   await app.register(authRoutes, { db, config, sso: new SsoService(config, app.log) });
   await app.register(meRoutes, { db });

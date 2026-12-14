@@ -25,7 +25,7 @@ Text, Markdown, code, checklists, mind maps and links with rich previews, all in
 - ⚡ **Live updates** across devices and people, with autosave and conflict handling
 - 🔍 **Full-text search**, trash with restore, import (browser bookmarks, Markdown, OPML, …) and export
 - 🔑 **Sign in** with a password, GitHub or any OpenID Connect provider
-- 📱 **Installable app** (PWA) for desktop and phone, with light and dark themes
+- 📱 **Apps for [Windows and Android](docs/apps.md)**, also without HTTPS; on Android, share links, pictures and files from other apps to Magpie. Elsewhere it installs from the browser (PWA). Light and dark themes
 
 ## Screenshots
 
@@ -114,6 +114,7 @@ Full instructions: [Installation](docs/installation.md).
 | [Reverse proxy](docs/reverse-proxy.md) | HTTPS, Caddy, nginx, live updates |
 | [Administration](docs/administration.md) | Roles, users, storage |
 | [User guide](docs/user-guide.md) | Everything the app can do |
+| [Apps](docs/apps.md) | Magpie for Windows and Android: installing, connecting, sharing |
 | [Keyboard shortcuts](docs/keyboard-shortcuts.md) | For notes, checklists and mind maps |
 | [Development](docs/development.md) | Local setup, project layout, adding note types |
 | [How Magpie is made](docs/how-it-is-made.md) | Built with AI: what that means for you |

@@ -1,7 +1,8 @@
 name: Release
 
 # Push a version tag to release:  git tag -a v0.2.0 -m "Magpie 0.2.0" && git push origin v0.2.0
-# Publishes ghcr.io/<owner>/magpie:0.2.0, :0.2 and :latest, then creates the GitHub release.
+# Builds the Windows and Android apps, publishes ghcr.io/<owner>/magpie:0.2.0, :0.2 and :latest,
+# then creates the GitHub release with the apps attached.
 # Tags with a suffix (v0.2.0-beta.1) become pre-releases and get only their full version tag.
 
 on:
@@ -15,9 +16,29 @@ jobs:
   checks:
     uses: ./.github/workflows/checks.yml
 
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+  apps:
+    name: Apps
+    needs: version
+    uses: ./.github/workflows/clients.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+
+  # Waits for the apps, so nothing is published when one of them doesn't build.
   image:
     name: Image
-    needs: checks
+    needs: [checks, apps]
     permissions:
       contents: read
       packages: write
@@ -29,7 +50,7 @@ jobs:
 
   release:
     name: Create GitHub release
-    needs: image
+    needs: [image, apps]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -37,16 +58,30 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       TAG: ${{ github.ref_name }}
     steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: magpie-app-*
+          path: apps
+          merge-multiple: true
+      - name: Checksums
+        working-directory: apps
+        run: sha256sum magpie-* | tee SHA256SUMS
       - name: Create release with generated notes
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "Release $TAG already exists; leaving it as it is."
+            echo "Release $TAG already exists; only attaching the apps."
+            gh release upload "$TAG" apps/* --repo "$GITHUB_REPOSITORY" --clobber
             exit 0
           fi
           version="${TAG#v}"
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docs="https://github.com/$GITHUB_REPOSITORY/blob/$TAG"
           prerelease=()
           [[ "$version" == *-* ]] && prerelease=(--prerelease)
-          notes="Docker image: \`$image:$version\` (linux/amd64, linux/arm64). See [Installation](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/installation.md) for updating."
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Magpie $version" \
+          apps="Windows (\`magpie-$version-setup.exe\`)"
+          [[ -f "apps/magpie-$version.apk" ]] && apps+=" and Android (\`magpie-$version.apk\`)"
+          notes="Docker image: \`$image:$version\` (linux/amd64, linux/arm64). See [Installation]($docs/docs/installation.md) for updating.
+
+          Apps, to connect to your server: $apps, below under Assets. See [Apps]($docs/docs/apps.md) for how to install them."
+          gh release create "$TAG" apps/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "Magpie $version" \
             --notes "$notes" --generate-notes "${prerelease[@]}"

@@ -9,6 +9,7 @@ import { errorMessage, newId, uploadWithProgress } from '../api';
 import { useCreateNote } from '../data';
 import { fileSize } from '../lib/format';
 import { notifyOk } from '../lib/notify';
+import { appShare, appShareOpened, postToApp, takeAppShareFiles } from '../lib/shell';
 import { planShare, type ShareRouteSearch } from '../lib/share';
 
 export type { ShareRouteSearch };
@@ -16,17 +17,27 @@ export type { ShareRouteSearch };
 /**
  * What the share sheet of another app sent (share_target in the web app manifest). The service
  * worker receives it (public/sw.js): text and links arrive in the address, files wait in its
- * cache (`inbox`).
+ * cache (`inbox`). The Android app (clients/android) receives shares itself and hands over both.
  */
 export function ShareTargetPage({ shared }: { shared: ShareRouteSearch }) {
+  const fromApp = shared.inbox ? appShare(shared.inbox) : undefined;
+  useEffect(() => {
+    if (fromApp) appShareOpened(fromApp.id);
+  }, [fromApp]);
+  if (fromApp && !fromApp.files.length) {
+    if (fromApp.failed) return <ShareProblem text="shareTarget.failed" appShareId={fromApp.id} />;
+    return <SharedText shared={{ title: fromApp.title, text: fromApp.text }} appShareId={fromApp.id} />;
+  }
+  if (fromApp) return <SharedFiles inbox={fromApp.id} shared={{ title: fromApp.title, text: fromApp.text }} />;
   if (shared.inbox) return <SharedFiles inbox={shared.inbox} shared={shared} />;
   if (shared.failed) return <ShareProblem text="shareTarget.failed" />;
   return <SharedText shared={shared} />;
 }
 
 /** A link or text: a new note in Home, open in the dialog, that saves as soon as it has a name. */
-function SharedText({ shared }: { shared: ShareRouteSearch }) {
+function SharedText({ shared, appShareId }: { shared: ShareRouteSearch; appShareId?: string }) {
   const plan = planShare(shared);
+  useAppShareTaken(appShareId);
   const [noteId] = useState(newId);
   if (!plan.url && !plan.text && !plan.title) return <Navigate to="/" replace />;
   const { type, ...rest } = plan;
@@ -35,7 +46,8 @@ function SharedText({ shared }: { shared: ShareRouteSearch }) {
   return <Navigate to="/" search={{ note: noteId, new: type, ...fields }} replace />;
 }
 
-function ShareProblem({ text }: { text: 'shareTarget.failed' | 'shareTarget.missing' }) {
+function ShareProblem({ text, appShareId }: { text: 'shareTarget.failed' | 'shareTarget.missing'; appShareId?: string }) {
+  useAppShareTaken(appShareId);
   const { t } = useTranslation();
   const navigate = useNavigate();
   return (
@@ -53,15 +65,24 @@ function ShareProblem({ text }: { text: 'shareTarget.failed' | 'shareTarget.miss
   );
 }
 
+/** Tells the Android app that it can forget a share without files. */
+function useAppShareTaken(id: string | undefined) {
+  useEffect(() => {
+    if (id) postToApp({ type: 'shareTaken', id });
+  }, [id]);
+}
+
 /** Same name as in public/sw.js. */
 const SHARE_INBOX = 'magpie-share-inbox';
 
-/** The files the service worker kept for this share; taken out of its cache, so a share is saved once. */
+/** The files the service worker (or the Android app) kept for this share; taken out of there, so a share is saved once. */
 const pickedUp = new Map<string, Promise<File[] | null>>();
 function takeFromInbox(id: string): Promise<File[] | null> {
   let files = pickedUp.get(id);
   if (!files) {
     files = (async () => {
+      const fromApp = appShare(id);
+      if (fromApp) return takeAppShareFiles(fromApp);
       if (typeof caches === 'undefined') return null;
       const inbox = await caches.open(SHARE_INBOX);
       const key = `/share-inbox/${encodeURIComponent(id)}`;

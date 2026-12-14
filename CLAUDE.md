@@ -16,7 +16,7 @@ npm run build                     # web + server bundle
 npm run db:generate -w @notes/server -- --name <what-changed>
 ```
 
-CI (`.github/workflows/`): `checks.yml` (typecheck, tests, build on Node 22 and 24) runs on PRs and `main`. Pushes to `main` publish `ghcr.io/j-loewen/magpie:dev` and then prune old dev images (`cleanup-images.yml`); pushing a `vX.Y.Z` tag publishes `:latest` and creates the GitHub release (`release.yml`). Both use `image.yml` (native amd64 + arm64 runners). See "CI and releases" in docs/development.md. The tag is the version — `package.json` versions are unused.
+CI (`.github/workflows/`): `checks.yml` (typecheck, tests, build on Node 22 and 24) runs on PRs and `main`. Pushes to `main` publish `ghcr.io/j-loewen/magpie:dev` and then prune old dev images (`cleanup-images.yml`); pushing a `vX.Y.Z` tag publishes `:latest` and creates the GitHub release with the Windows and Android apps (`release.yml`, `clients.yml`). Both use `image.yml` (native amd64 + arm64 runners). See "CI and releases" in docs/development.md. The tag is the version — `package.json` versions are unused.
 
 Before finishing a change: `npm run typecheck` and `npm test` must both pass. There are no web tests; for UI changes, run the app and check it.
 
@@ -31,6 +31,8 @@ apps/web/src/      pages/, components/, api.ts, live.ts, router.tsx (TanStack Ro
                    i18n.ts, locales/ (all UI text, also of the note types)
 packages/shared/   zod schemas and types used by both sides (consumed as TS source, no build)
 packages/note-types/  one folder per note type: index.ts (definition), Editor.tsx, optional Card.tsx
+clients/           Windows app (desktop/, Tauri 2) and Android app (android/, Kotlin), outside the npm
+                   workspaces; connect/ is the local page both bundle
 ```
 
 ## Rules that aren't obvious from the code
@@ -43,6 +45,7 @@ packages/note-types/  one folder per note type: index.ts (definition), Editor.ts
 - **Note type `id`s are stored in the database — never rename one.** Content shape changes need a `version` bump plus a `migrations[oldVersion]` entry. Unknown types are shown read-only and never modified.
 - **Schema changes need a migration** (`db:generate`). Check the generated SQL: drizzle-kit mangles expression indexes like `ifnull("folder_id", '')`. The FTS5 table and triggers are hand-written at the end of `0000_init.sql`; Drizzle doesn't know about them.
 - **`better-sqlite3` is an alias** for `better-sqlite3-multiple-ciphers` (SQLCipher). Don't "fix" the alias. Don't add dependencies that need install scripts or a native build: `.npmrc` disables install scripts, and so does the Dockerfile.
+- **Apps** (`clients/`, see "Apps for Windows and Android" in docs/development.md) show the web app from the server in a WebView. `packages/shared/src/shell.ts` is the contract between web app and apps; it may **only grow**, because old apps meet new servers and the other way round. Only `apps/web/src/lib/shell.ts` reads it. `/api/health` must keep `app: APP_ID`: the apps recognise a server by it. `clients/connect/` copies the look of the sign-in page (`AuthPages.tsx`, theme in `main.tsx`): change both. The address rules exist in Rust and Kotlin, both tested with `clients/address-cases.json`. Server pages get no Tauri permissions. The Android package name and signing key can't change.
 - **New env vars** go in `config.ts`, `.env.example` and `docs/configuration.md`.
 - **User-supplied URLs are fetched only through `links/safe-fetch.ts`** (SSRF protection: private/LAN addresses blocked unless `LINK_PREVIEW_ALLOW_LAN`). Plain `fetch`/undici is only for configured endpoints (SSO providers, FlareSolverr).
 - **Keep the docs in sync**: user-visible changes update `docs/` (user guide, configuration, etc.) in the same change.

@@ -162,3 +162,10 @@ describe('admin user management', () => {
     expect((await client(app).login('bob', 'resetpassword')).statusCode).toBe(200);
   });
 });
+
+describe('health check', () => {
+  it('names the app, so the Windows and Android apps recognise the server', async () => {
+    ({ app } = await makeApp());
+    expect((await app.inject({ method: 'GET', url: '/api/health' })).json()).toEqual({ ok: true, app: 'magpie' });
+  });
+});
