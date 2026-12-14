@@ -1,3 +1,4 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import * as oidc from 'openid-client';
 import type { FastifyBaseLogger } from 'fastify';
 import type { ErrorCode, ErrorInfo, ErrorParams, SsoProvider, SsoProviderDto } from '@notes/shared';
@@ -25,6 +26,15 @@ export interface PendingSignIn {
   codeVerifier: string;
   nonce: string;
   expires: number;
+  /** Started in the Windows or Android app: the secret only that app holds (in a cookie). */
+  appSecret?: string;
+}
+
+/** A sign-in finished in the system browser, waiting for the app that started it to pick it up. */
+interface Handoff {
+  pending: PendingSignIn;
+  result: ExternalIdentity | SsoError;
+  expires: number;
 }
 
 export class SsoError extends Error {
@@ -39,6 +49,7 @@ export class SsoError extends Error {
 
 const PENDING_MS = 10 * 60 * 1000;
 const PENDING_MAX = 1000;
+const HANDOFF_MS = 2 * 60 * 1000;
 const HTTP_TIMEOUT = 10_000;
 
 /**
@@ -47,6 +58,7 @@ const HTTP_TIMEOUT = 10_000;
  */
 export class SsoService {
   private pending = new Map<string, PendingSignIn>();
+  private handoffs = new Map<string, Handoff>();
   private oidcConfig: Promise<oidc.Configuration> | undefined;
 
   constructor(
@@ -77,7 +89,7 @@ export class SsoService {
   }
 
   /** Address of the provider's sign-in page, and the state that identifies this attempt. */
-  async start(provider: SsoProvider, request: Pick<PendingSignIn, 'mode' | 'userId' | 'returnTo'>): Promise<{ url: string; state: string }> {
+  async start(provider: SsoProvider, request: Pick<PendingSignIn, 'mode' | 'userId' | 'returnTo' | 'appSecret'>): Promise<{ url: string; state: string }> {
     const state = oidc.randomState();
     const codeVerifier = oidc.randomPKCECodeVerifier();
     const nonce = oidc.randomNonce();
@@ -104,7 +116,7 @@ export class SsoService {
         code_challenge_method: 'S256',
       }).toString();
     }
-    this.remember(state, { provider, ...request, codeVerifier, nonce, expires: Date.now() + PENDING_MS });
+    remember(this.pending, state, { provider, ...request, codeVerifier, nonce, expires: Date.now() + PENDING_MS });
     return { url: url.toString(), state };
   }
 
@@ -113,6 +125,27 @@ export class SsoService {
     const p = this.pending.get(state);
     this.pending.delete(state);
     return p && p.provider === provider && p.expires > Date.now() ? p : undefined;
+  }
+
+  /**
+   * Keeps the result of a sign-in made in the system browser for the app that started it. The
+   * returned code travels through the browser and the operating system, so on its own it is worth
+   * nothing: takeHandoff also wants the secret that never left the app.
+   */
+  handOff(pending: PendingSignIn, result: ExternalIdentity | SsoError): string {
+    const code = randomBytes(32).toString('base64url');
+    remember(this.handoffs, code, { pending, result, expires: Date.now() + HANDOFF_MS });
+    return code;
+  }
+
+  /** The result for this code; each can be picked up once. A wrong secret uses it up, too. */
+  takeHandoff(code: string, secret: string | undefined): Handoff | undefined {
+    const h = this.handoffs.get(code);
+    this.handoffs.delete(code);
+    const expected = h?.pending.appSecret;
+    if (!h || !expected || !secret || h.expires <= Date.now()) return undefined;
+    const digest = (v: string) => createHash('sha256').update(v).digest();
+    return timingSafeEqual(digest(expected), digest(secret)) ? h : undefined;
   }
 
   /** Exchange the code from the callback for the provider account. */
@@ -233,14 +266,14 @@ export class SsoService {
       displayName: user.name?.trim() || user.login,
     };
   }
+}
 
-  private remember(state: string, p: PendingSignIn) {
-    const now = Date.now();
-    for (const [key, value] of this.pending) if (value.expires <= now) this.pending.delete(key);
-    // Bounded: abandoned sign-ins cannot grow memory without limit.
-    while (this.pending.size >= PENDING_MAX) this.pending.delete(this.pending.keys().next().value!);
-    this.pending.set(state, p);
-  }
+function remember<T extends { expires: number }>(map: Map<string, T>, key: string, value: T) {
+  const now = Date.now();
+  for (const [k, v] of map) if (v.expires <= now) map.delete(k);
+  // Bounded: abandoned sign-ins cannot grow memory without limit.
+  while (map.size >= PENDING_MAX) map.delete(map.keys().next().value!);
+  map.set(key, value);
 }
 
 async function discover(c: OidcConfig, log: FastifyBaseLogger): Promise<oidc.Configuration> {

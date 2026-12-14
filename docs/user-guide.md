@@ -186,18 +186,20 @@ Changes made by other people or on your other devices appear right away, without
 
 ## Install as an app
 
-Magpie can be installed and then runs in its own window, with its own icon. This needs HTTPS (or `localhost`).
+**Windows and Android:** use the [Magpie apps](apps.md). They also work without HTTPS, and on Android you can share links, pictures and files from other apps to Magpie.
 
-- **Chrome, Edge (desktop and Android):** user menu → **Install app**, or the install icon in the address bar.
+**Other devices:** the browser can install Magpie, with its own icon and window. This needs HTTPS (or `localhost`); see [Reverse proxy and HTTPS](reverse-proxy.md).
+
+- **Chrome, Edge:** user menu → **Install app**, or the install icon in the address bar.
 - **iPhone and iPad:** in Safari, Share → **Add to Home Screen**.
 - **Firefox desktop:** can't install web apps; use Chrome or Edge for that.
 
-On **Android** and on **Windows** (app installed with Edge), the installed app appears in the **Share** menu of other apps:
+Installed from Chrome on **Android** or from Edge on **Windows**, Magpie also appears in the **Share** menu of other apps:
 
 - sharing a web page creates a link note, sharing text creates a text note; the note opens so you can check it
 - sharing files (photos, PDFs, anything) creates a File note for each; text that came along goes into each note's notes. One file opens its note.
 
-New shared notes go to Home. If Magpie doesn't show up for files after an update, reinstall the app: the share menu entry is set up when the app is installed.
+New shared notes go to Home. If Magpie doesn't show up for files after an update, reinstall it: the share menu entry is set up when it is installed.
 
 On **iPhone and iPad**, apps added to the home screen can't receive shares; Apple doesn't offer this for web apps.
 
@@ -211,6 +213,7 @@ Under **Settings** in the user menu:
 - **Appearance:** light, dark or system theme, and the language (both saved per user). **Same as the browser** picks your browser's language if Magpie has it, otherwise English. English is the only language so far; [adding one](development.md#translations) is easy
 - **Private folders:** set or change the PIN, and how long unlocking lasts
 - **Import & export**
+- **Apps for phone and computer:** the server's address as a QR code for the Android app, and the download; see [Apps](apps.md)
 - **Sign-in methods:** connect GitHub or your organisation's sign-in (when your admin turned them on)
 - **Password**
 - **Storage** (admins only): see [Administration](administration.md#storage)

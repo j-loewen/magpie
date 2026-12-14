@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Light or dark also decides what the WebView reports as prefers-color-scheme. -->
+    <style name="Theme.Magpie" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window</item>
+        <item name="android:colorAccent">@color/accent</item>
+    </style>
+</resources>

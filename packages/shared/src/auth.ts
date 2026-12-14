@@ -55,8 +55,20 @@ export const ssoStartSchema = z.object({
   mode: z.enum(['login', 'link']),
   /** Where to go after signing in: a path within the app. */
   returnTo: z.string().max(500).optional(),
+  /**
+   * Started in the Windows or Android app: the user signs in to the provider in the system browser,
+   * which hands a one-time code back to the app (see ssoFinishSchema).
+   */
+  app: z.boolean().optional(),
 });
 export type SsoStartInput = z.infer<typeof ssoStartSchema>;
+
+/** Finishes a sign-in started with `app`, in the app that started it. */
+export const ssoFinishSchema = z.object({ code: z.string().min(1).max(100) });
+export interface SsoFinishDto {
+  /** Where to go in the web app, also when the sign-in failed (then with ?sso_error=…). */
+  redirectTo: string;
+}
 
 /** A provider account connected to my account (Settings → Sign-in methods). */
 export interface IdentityDto {

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { shell } from './lib/shell';
 
 /** Chrome/Edge/Android: the event that lets the app offer its own "Install" button. */
 interface BeforeInstallPromptEvent extends Event {
@@ -22,8 +23,9 @@ export function setupPwa() {
     deferred = null;
     notify();
   });
-  // Service workers need a secure context (https or localhost); the dev server has none.
-  if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
+  // Service workers need a secure context (https or localhost); the dev server has none. The
+  // Windows and Android apps do what it is for themselves.
+  if (!shell && import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('/sw.js').catch((err) => console.warn('Service worker registration failed', err));
     });

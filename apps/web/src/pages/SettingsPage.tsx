@@ -13,6 +13,7 @@ import { IconBrandGithub, IconFileExport, IconFileImport, IconKey, IconTrashX } 
 import type { PruneResultDto } from '@notes/shared';
 import { usePruneStorage, useStorage } from '../data';
 import { useActions } from '../components/Actions';
+import { AppsSection } from '../components/AppsSection';
 import { SecretModal, usePrivacy } from '../components/Privacy';
 import i18n, { LANGUAGE_NAMES } from '../i18n';
 import { fileSize } from '../lib/format';
@@ -47,6 +48,9 @@ export function SettingsPage() {
         <AppearanceSection me={me} />
         <PrivateFoldersSection me={me} />
         <TransferSection />
+        <Section title={t('settings.apps.title')} description={t('settings.apps.description')}>
+          <AppsSection />
+        </Section>
         {me.role === 'admin' && <StorageSection />}
         <SignInMethodsSection me={me} />
         <PasswordSection me={me} />
@@ -373,10 +377,17 @@ function SignInMethodsSection({ me }: { me: UserDto }) {
                 loading={busy === p.id}
                 onClick={() => {
                   setBusy(p.id);
-                  startSso(p.id, 'link').catch((err) => {
-                    setBusy(null);
-                    notifyError(err);
-                  });
+                  startSso(p.id, 'link').then(
+                    (stays) => {
+                      if (!stays) return;
+                      setBusy(null);
+                      notifications.show({ message: t('auth.app.continueInBrowser') });
+                    },
+                    (err) => {
+                      setBusy(null);
+                      notifyError(err);
+                    },
+                  );
                 }}
               >
                 {t('settings.signIn.connect')}

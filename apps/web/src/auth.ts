@@ -10,6 +10,7 @@ import {
   type UserDto,
 } from '@notes/shared';
 import { api, ApiError } from './api';
+import { shell, signInWithBrowser } from './lib/shell';
 
 export const meKey = ['me'] as const;
 
@@ -82,10 +83,19 @@ export function useUpdatePrefs() {
  * Go to the provider's sign-in page. `login` signs in (or up); `link` connects the provider
  * account to the signed-in user. The provider sends the browser back to the server, which
  * redirects into the app (with ?sso_error=… if something went wrong).
+ *
+ * In the Windows and Android apps, the provider's page opens in the system browser, which knows the
+ * user's accounts and passkeys. Returns true then: this page stays, and the app opens /sso-finish
+ * when the user is done (see AppSignInPages).
  */
-export async function startSso(provider: SsoProvider, mode: 'login' | 'link', returnTo?: string) {
-  const { url } = await api<{ url: string }>(`/api/auth/sso/${provider}/start`, 'POST', { mode, returnTo });
+export async function startSso(provider: SsoProvider, mode: 'login' | 'link', returnTo?: string): Promise<boolean> {
+  const { url } = await api<{ url: string }>(`/api/auth/sso/${provider}/start`, 'POST', { mode, returnTo, ...(shell && { app: true }) });
+  if (shell) {
+    signInWithBrowser(url);
+    return true;
+  }
   window.location.assign(url);
+  return false;
 }
 
 /** Why the sign-in at a provider failed, from the address the server redirected to (for translateError). */

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long press on the app icon: helps when the page has no "Change server" in reach. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="change_server"
+        android:shortcutShortLabel="@string/change_server">
+        <intent
+            android:action="io.github.jloewen.magpie.CHANGE_SERVER"
+            android:targetClass="io.github.jloewen.magpie.ConnectActivity"
+            android:targetPackage="io.github.jloewen.magpie" />
+    </shortcut>
+</shortcuts>

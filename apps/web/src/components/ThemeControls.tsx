@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { Theme } from '@notes/shared';
 import { useMe, useUpdatePrefs } from '../auth';
 import { resolveLanguage } from '../i18n';
+import { postToApp } from '../lib/shell';
 
 const toScheme = (theme: Theme): MantineColorScheme => (theme === 'system' ? 'auto' : theme);
 
@@ -30,8 +31,10 @@ export function PrefsSync() {
   useEffect(() => {
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     // --notes-chrome: the header's colour (see main.tsx), resolved to a colour value.
-    const color = getComputedStyle(document.documentElement).getPropertyValue('--notes-chrome').trim();
-    if (meta) meta.content = color || (computed === 'dark' ? '#191a1b' : '#f5f5f5');
+    const chrome = getComputedStyle(document.documentElement).getPropertyValue('--notes-chrome').trim();
+    const color = chrome || (computed === 'dark' ? '#191a1b' : '#f5f5f5');
+    if (meta) meta.content = color;
+    postToApp({ type: 'theme', dark: computed === 'dark', color });
   }, [computed]);
   return null;
 }

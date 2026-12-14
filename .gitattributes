@@ -4,3 +4,6 @@
 *.jpg binary
 *.ico binary
 *.webp binary
+*.jar binary
+# Windows needs CRLF in batch files.
+*.bat text eol=crlf

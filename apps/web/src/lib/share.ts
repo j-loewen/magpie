@@ -5,7 +5,8 @@ export type ShareTargetSearch = { title?: string; text?: string; url?: string };
 
 /**
  * The /share page's address, as the service worker makes it (public/sw.js): what was shared, plus
- * `inbox` when files came along, or `failed` when the share could not be received.
+ * `inbox` when files came along, or `failed` when the share could not be received. The Android app's
+ * shares have only `inbox`, the id for appShare() in shell.ts.
  */
 export type ShareRouteSearch = ShareTargetSearch & { inbox?: string; failed?: boolean };
 

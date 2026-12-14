@@ -8,3 +8,4 @@ export * from './sharing';
 export * from './transfer';
 export * from './files';
 export * from './live';
+export * from './shell';

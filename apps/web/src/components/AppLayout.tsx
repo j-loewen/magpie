@@ -4,8 +4,11 @@ import { ActionIcon, AppShell, Avatar, Burger, Button, Center, Divider, Group, K
 import { useDisclosure, useHotkeys, useOs } from '@mantine/hooks';
 import { IconBrandGithub, IconCalendarClock, IconChevronDown, IconCloudOff, IconLogout, IconSearch, IconSettings, IconTrash, IconUsers, IconUsersGroup } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
+import { SOURCE_URL } from '@notes/shared';
 import { useLogout, useMe } from '../auth';
 import { useScheduler } from '../data';
+import { changeServer, shell, useAppShares } from '../lib/shell';
+import { useNoteSearch } from '../lib/note-dialog';
 import { useLiveUpdates, type LiveStatus } from '../live';
 import { ActionsProvider } from './Actions';
 import { PrivacyButton, PrivacyProvider } from './Privacy';
@@ -16,9 +19,6 @@ import { InstallMenuItem } from './InstallApp';
 import { Logo } from './Logo';
 import { STATUS_BAR_HEIGHT, StatusBarProvider, useStatusBarHost } from './StatusBar';
 
-/** The project's source, issues and releases. */
-const GITHUB_URL = 'https://github.com/j-loewen/magpie';
-
 export function AppLayout() {
   const { t } = useTranslation();
   const { data: me, isPending, isError, refetch, isFetching } = useMe();
@@ -28,6 +28,9 @@ export function AppLayout() {
   const pathname = useRouterState({ select: (st) => st.location.pathname });
   const live = useLiveUpdates(Boolean(me));
   const statusBar = useStatusBarHost();
+  // Android app: what another app shared. A note with unsaved changes asks before it is left.
+  const idle = useNoteSearch().note === undefined && pathname !== '/share';
+  useAppShares(Boolean(me), idle, (inbox) => void navigate({ to: '/share', search: { inbox } }));
   // Pages scroll inside the content panel, not the window: a new page starts at the top.
   // (Search changes, like opening a note dialog, keep the position.)
   const content = useRef<HTMLDivElement>(null);
@@ -50,6 +53,11 @@ export function AppLayout() {
           <Button variant="light" loading={isFetching} onClick={() => void refetch()}>
             {t('common.tryAgain')}
           </Button>
+          {shell && (
+            <Button variant="subtle" onClick={changeServer}>
+              {t('layout.changeServer')}
+            </Button>
+          )}
         </Stack>
       </Center>
     );
@@ -109,7 +117,7 @@ export function AppLayout() {
                 <InstallMenuItem />
                 <Menu.Item
                   component="a"
-                  href={GITHUB_URL}
+                  href={SOURCE_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   leftSection={<IconBrandGithub size={16} />}

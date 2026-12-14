@@ -1,0 +1,205 @@
+/*
+ * Looks like the web app's sign-in page (AuthCard in apps/web/src/pages/AuthPages.tsx). The values
+ * are Mantine's defaults and the theme in apps/web/src/main.tsx: change them together.
+ */
+:root {
+  color-scheme: light dark;
+  --body: #ffffff;
+  --text: #000000;
+  --dimmed: #868e96;
+  --border: #dee2e6;
+  --input: #ffffff;
+  --input-border: #ced4da;
+  --accent: #0975c3;
+  --accent-hover: #0864a6;
+  --accent-light: rgba(9, 117, 195, 0.1);
+  --accent-light-hover: rgba(9, 117, 195, 0.16);
+  --accent-text: #0864a6;
+  --red-light: rgba(250, 82, 82, 0.1);
+  --red-text: #c92a2a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --body: #121314;
+    --text: #c9c9c9;
+    --dimmed: #828282;
+    --border: #2a2b2c;
+    --input: #191a1b;
+    --input-border: #2a2b2c;
+    --accent-light: rgba(26, 153, 244, 0.15);
+    --accent-light-hover: rgba(26, 153, 244, 0.2);
+    --accent-text: #72c0f8;
+    --red-light: rgba(250, 82, 82, 0.15);
+    --red-text: #ffa8a8;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--body);
+  color: var(--text);
+  font: 400 16px/1.55 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+main {
+  width: 100%;
+  max-width: 400px;
+  display: grid;
+  gap: 20px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 32px;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.05),
+    0 10px 15px -5px rgba(0, 0, 0, 0.05),
+    0 7px 7px -5px rgba(0, 0, 0, 0.04);
+}
+
+h1 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+p {
+  margin: 0;
+}
+
+.dimmed {
+  margin-bottom: 16px;
+  color: var(--dimmed);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+form,
+.buttons {
+  display: grid;
+  gap: 16px;
+}
+
+.buttons {
+  gap: 10px;
+}
+
+label {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.hint {
+  margin-bottom: 5px;
+  color: var(--dimmed);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+input {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--input-border);
+  border-radius: 8px;
+  background: var(--input);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+input::placeholder {
+  color: var(--dimmed);
+  opacity: 0.8;
+}
+
+input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+button {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.primary {
+  background: var(--accent);
+  color: #fff;
+}
+
+.light {
+  background: var(--accent-light);
+  color: var(--accent-text);
+}
+
+@media (hover: hover) {
+  .primary:not(:disabled):hover {
+    background: var(--accent-hover);
+  }
+  .light:not(:disabled):hover {
+    background: var(--accent-light-hover);
+  }
+}
+
+.alert {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--red-light);
+  color: var(--red-text);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+/* Fingers need more room than a mouse pointer. */
+@media (pointer: coarse) {
+  .card {
+    padding: 24px;
+  }
+  input,
+  button {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}

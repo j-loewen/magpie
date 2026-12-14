@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "connect",
+  "description": "The local connect page may check and open a server. The server's own pages get no permissions.",
+  "windows": ["connect"],
+  "permissions": ["allow-state", "allow-connect"]
+}

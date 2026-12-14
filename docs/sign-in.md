@@ -37,6 +37,10 @@ For GitHub Enterprise Server, also set `GITHUB_URL` and `GITHUB_API_URL`.
 
 4. `docker compose up -d`
 
+## In the Windows and Android apps
+
+The [apps](apps.md) open the provider's page in the system browser, which then hands over to the app. Nothing needs to be set up for that; the callback address is the same.
+
 ## How accounts are matched
 
 - Someone signing in through a provider for the first time gets a **new account** (username taken from the provider), but only **if sign-up is open**: `ALLOW_REGISTRATION=true`, or no account exists yet (then it becomes the admin). Such accounts have no password; one can be set under **Settings → Password**.

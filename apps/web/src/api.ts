@@ -1,6 +1,7 @@
 import { CSRF_HEADER, CSRF_HEADER_VALUE, TAB_HEADER, type ApiError as ApiErrorBody, type ErrorParams } from '@notes/shared';
 import { translateError } from '@notes/note-types/client';
 import i18n from './i18n';
+import { hasNative, postToApp } from './lib/shell';
 
 /**
  * Identifies this browser tab, so live updates about its own changes are not sent back to it.
@@ -112,6 +113,11 @@ export function uploadWithProgress<T>(path: string, file: Blob, onProgress: (fra
 
 /** Download a file from the API (errors are thrown, not shown as a page). */
 export async function downloadFile(path: string, fallbackName: string): Promise<void> {
+  if (hasNative) {
+    // Android's WebView can't save blobs: the app fetches the file itself and reports errors.
+    postToApp({ type: 'download', path, name: fallbackName });
+    return;
+  }
   const res = await fetch(path, { credentials: 'same-origin' });
   if (!res.ok) throw toApiError(res, await res.json().catch(() => null));
   const disposition = res.headers.get('content-disposition') ?? '';
