@@ -78,7 +78,7 @@ jobs:
           docs="https://github.com/$GITHUB_REPOSITORY/blob/$TAG"
           prerelease=()
           [[ "$version" == *-* ]] && prerelease=(--prerelease)
-          apps="Windows (\`magpie-$version-setup.exe\`)"
+          apps="Windows (\`magpie-$version.msi\`, or \`magpie-$version-windows.zip\` to use without installing)"
           [[ -f "apps/magpie-$version.apk" ]] && apps+=" and Android (\`magpie-$version.apk\`)"
           notes="Docker image: \`$image:$version\` (linux/amd64, linux/arm64). See [Installation]($docs/docs/installation.md) for updating.
 

@@ -16,7 +16,7 @@
   "bundle": {
     "active": true,
     "targets": [
-      "nsis"
+      "msi"
     ],
     "publisher": "Magpie",
     "category": "Productivity",
@@ -30,8 +30,11 @@
       "icons/icon.ico"
     ],
     "windows": {
-      "nsis": {
-        "installMode": "currentUser"
+      "allowDowngrades": false,
+      "wix": {
+        "template": "installer/main.wxs",
+        "bannerPath": "installer/banner.bmp",
+        "dialogImagePath": "installer/dialog.bmp"
       },
       "webviewInstallMode": {
         "type": "downloadBootstrapper"

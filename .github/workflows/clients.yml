@@ -93,10 +93,16 @@ jobs:
           workspaces: clients/desktop/src-tauri
       - run: npm ci
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
-      - run: npx tauri build --config "{\"version\":\"$VERSION\"}" -- --locked
-      - run: mv src-tauri/target/release/bundle/nsis/*-setup.exe "magpie-$VERSION-setup.exe"
+      # An MSI version can't have a suffix like -beta.1, so the installer gets the version without it.
+      - run: npx tauri build --config "{\"version\":\"$VERSION\",\"bundle\":{\"windows\":{\"wix\":{\"version\":\"${VERSION%%[-+]*}\"}}}}" -- --locked
+      - run: mv src-tauri/target/release/bundle/msi/*.msi "magpie-$VERSION.msi"
+      - name: ZIP file, to use without installing
+        shell: pwsh
+        run: Compress-Archive -Path src-tauri/target/release/Magpie.exe, ../../LICENSE.txt -DestinationPath "magpie-$env:VERSION-windows.zip"
       - uses: actions/upload-artifact@v7
         with:
           name: magpie-app-windows
-          path: clients/desktop/magpie-${{ env.VERSION }}-setup.exe
+          path: |
+            clients/desktop/magpie-${{ env.VERSION }}.msi
+            clients/desktop/magpie-${{ env.VERSION }}-windows.zip
           if-no-files-found: error
