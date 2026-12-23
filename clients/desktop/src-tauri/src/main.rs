@@ -6,6 +6,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod scheme;
 mod server;
 
 use std::{
@@ -173,6 +174,9 @@ fn app_address(app: &AppHandle, url: &Url) {
             let target = url.query_pairs().find(|(key, _)| key == "url").and_then(|(_, value)| Url::parse(&value).ok());
             if let Some(target) = target.filter(|t| matches!(t.scheme(), "http" | "https")) {
                 app.state::<SharedState>().lock().unwrap().sign_in_started = Some(Instant::now());
+                if let Err(e) = scheme::ensure_registered(APP_SCHEME) {
+                    eprintln!("Can't register {APP_SCHEME}:// addresses: {e}");
+                }
                 open_external(app, &target);
             }
         }

@@ -19,10 +19,16 @@ The apps need Magpie 0.6 or later on the server.
 
 ### Windows
 
-1. Run `magpie-<version>-setup.exe`. It installs for your Windows account and needs no administrator rights.
-2. The installer isn't signed, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
+There are two downloads with the same app:
 
-Requires Windows 10 or 11.
+- **Installer**, `magpie-<version>.msi`: open it and follow the steps. It installs for your Windows account only, needs no administrator rights, and adds Magpie to the Start menu and the desktop.
+- **ZIP file**, `magpie-<version>-windows.zip`: to use Magpie without installing it. Extract it to a folder where it can stay, then start `Magpie.exe`.
+
+The app isn't signed, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
+
+Requires Windows 10 or 11 with Microsoft's WebView2 Runtime. Windows 11 includes it, and the installer adds it if it's missing. For the ZIP file on Windows 10, you may have to [install it](https://developer.microsoft.com/microsoft-edge/webview2/) yourself.
+
+Both keep the server's address and your sign-in in your Windows user folder, not next to `Magpie.exe`.
 
 ### Android
 
@@ -36,7 +42,7 @@ Requires Android 8 or later.
 
 ### Checking the download
 
-`SHA256SUMS` in the release lists the checksums. On Windows, compare with `Get-FileHash magpie-<version>-setup.exe`.
+`SHA256SUMS` in the release lists the checksums. On Windows, compare with `Get-FileHash magpie-<version>.msi`.
 
 ## Connect to your server
 
@@ -82,4 +88,6 @@ The Windows app can't appear in the Windows share menu. To keep a file, drag it 
 
 ## Updating the apps
 
-The apps don't update themselves, and rarely need to. Download the new version and install it over the old one; the server and your sign-in are kept.
+The apps don't update themselves, and rarely need to. Download the new version and install it over the old one; the server and your sign-in are kept. With the ZIP file, close Magpie and replace `Magpie.exe`.
+
+The Windows installer doesn't replace a newer version with an older one. To go back, uninstall Magpie first.

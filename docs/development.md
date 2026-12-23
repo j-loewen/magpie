@@ -88,8 +88,14 @@ cd clients/desktop
 npm ci
 npm run dev        # opens the app
 npm test
-npm run build      # installer in src-tauri/target/release/bundle/nsis
+npm run build      # installer in src-tauri/target/release/bundle/msi
 ```
+
+A release has the MSI installer and a ZIP file with just `Magpie.exe` and the license; `clients.yml` creates the ZIP. Windows recognises updates by the installer's upgrade code, which Tauri derives from `productName`: don't change that name. The MSI version has no suffix, so `0.7.0-beta.1` and `0.7.0` count as the same version and replace each other.
+
+Tauri's own MSI template installs for all users and needs administrator rights. `src-tauri/installer/main.wxs` is a copy that installs for the current user only; compare it with Tauri's when updating the Tauri CLI. The installer's pictures are drawn from the logo by `images.mjs` next to it.
+
+The installer registers `magpie://` addresses for sign-in. For the ZIP file, the app does it itself when a sign-in starts (`scheme.rs`).
 
 WebView2 counts a plain HTTP server as secure because the app passes `--unsafely-treat-insecure-origin-as-secure` with exactly that address. Microsoft doesn't document this, so check it when updating Tauri: in the app's developer tools (debug builds), `isSecureContext` must be `true` over plain HTTP.
 
